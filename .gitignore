@@ -1,0 +1,20 @@
+# Dependencies and transient tooling
+node_modules/
+.pnpm-store/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local secrets and runtime state
+.env
+.env.*
+!.env.example
+.data/
+.cache/
+.tmp/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# lib/ intentionally not excluded: decide with the verified distribution strategy.
