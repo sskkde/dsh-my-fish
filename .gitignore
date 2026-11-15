@@ -17,4 +17,5 @@ coverage/
 .DS_Store
 Thumbs.db
 
-# lib/ intentionally not excluded: decide with the verified distribution strategy.
+# tsdown build output
+lib/
