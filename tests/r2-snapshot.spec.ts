@@ -39,6 +39,14 @@ describe('R2 immutable persona snapshots', () => {
     expect(group.sections).toEqual(privateAudience.sections)
   })
 
+  it('keeps the same content revision at a different wall-clock time (a new generation reads the published snapshot)', () => {
+    const core = createMyFishCore()
+    const first = core.snapshot({ role: 'dialogue', audience: 'group', at: '2026-11-19T00:00:00.000Z' })
+    const later = core.snapshot({ role: 'dialogue', audience: 'group', at: '2026-11-19T03:00:00.000Z' })
+    expect(later.revision).toBe(first.revision)
+    expect(core.snapshot({ role: 'dialogue', audience: 'private', at: '2026-11-19T00:00:00.000Z' }).revision).not.toBe(first.revision)
+  })
+
   it('changes sections and revision when the role changes', () => {
     const core = createMyFishCore()
     const brain = core.snapshot({ role: 'brain', audience: 'private', at })

@@ -13,5 +13,10 @@
     "build": "tsdown",
     "test": "vitest run"
   },
-  "peerDependencies": {}
+  "devDependencies": {
+    "@types/node": "22.20.0",
+    "tsdown": "0.22.14",
+    "typescript": "6.0.3",
+    "vitest": "4.1.8"
+  }
 }
