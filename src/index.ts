@@ -10,6 +10,7 @@ import type {
   PersonaAdminView,
   PersonaHistoryEntry,
   PersonaSnapshot,
+  PersonaSourceDependency,
   SamplesAdminView,
   SnapshotInput,
   StorageMode,
@@ -29,6 +30,7 @@ export type {
   Audience,
   BehaviorCandidate,
   BehaviorEvidence,
+  BehaviorPolicyContext,
   CasResult,
   ContractAudience,
   DiaryAdminEntry,
@@ -284,6 +286,40 @@ export function createMyFishCore(options?: MyFishCoreOptions): MyFishCoreWithSto
       return executeManagementCommand(expression, command, auth)
     },
   }
+  const observeOwnerInteraction: MyFishCore['observeInteraction'] = async (input) => {
+    let persona: { code: string; revision: string | null } | undefined
+    if (input.persona_learning !== undefined) {
+      try {
+        persona = await stores.persona.learnFromInteraction({
+          text: input.text,
+          source_ref: {
+            id: input.inbound_id,
+            revision: input.source_revision,
+            generation: input.source_generation,
+            audience: input.audience,
+            purpose: 'persona-behavior-observation',
+          },
+          source_event_id: input.source_event_id ?? '',
+          at: input.persona_learning.received_at ?? input.at,
+          policy: {
+            enabled: input.persona_learning.enabled,
+            ownerId: input.persona_learning.owner_id,
+            policyEpoch: input.persona_learning.policy_epoch,
+            ...(input.persona_learning.is_current === undefined ? {} : { isCurrent: input.persona_learning.is_current }),
+            ...(input.persona_learning.is_source_current === undefined ? {} : { isSourceCurrent: input.persona_learning.is_source_current }),
+          },
+        })
+      } catch {
+        // Persona learning is best-effort and cannot suppress the existing diary/sample path or the already-sent reply.
+        persona = { code: 'PERSONA_STORE_FAILED', revision: null }
+      }
+    }
+    const diary = await ingestInteraction(stores, input)
+    return {
+      ...diary,
+      ...(persona === undefined ? {} : { persona_code: persona.code, persona_revision: persona.revision }),
+    }
+  }
   const core: MyFishCoreWithStores = {
     revision,
     storage: Object.freeze({ mode: storageMode }),
@@ -292,7 +328,7 @@ export function createMyFishCore(options?: MyFishCoreOptions): MyFishCoreWithSto
     },
     management,
     admin: createAdmin(revision, stores, storageMode, timeZone, now),
-    observeInteraction: (input) => ingestInteraction(stores, input),
+    observeInteraction: observeOwnerInteraction,
     stores,
   }
   return Object.freeze(core)

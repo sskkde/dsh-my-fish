@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { createMemoryDomainStore, createMyFishCore, invalidateDerivedSources, derivedDeletionState } from '../src/index.js'
-import type { BehaviorEvidence, SourceRef } from '../src/ports.js'
+import type { BehaviorEvidence, BehaviorPolicyContext, SourceRef } from '../src/ports.js'
+import { behaviorPolicyRevision } from '../src/persona/model.js'
+
+const policy: BehaviorPolicyContext = { enabled: true, ownerId: 'owner-1', policyEpoch: 1 }
 
 function ref(id: string): SourceRef {
   return { id, revision: 'rev-1', generation: 0, audience: 'owner_private', purpose: 'interaction' }
 }
 
 function evidence(id: string, at: string, day: string): BehaviorEvidence {
-  return { ref: ref(id), kind: 'interaction', at, day, independent_key: id, owner: 'owner-1' }
+  return { ref: ref(id), kind: 'interaction', at, day, independent_key: id, owner: 'owner-1', policy_epoch: 1, policy_revision: behaviorPolicyRevision('owner-1', 1) }
 }
 
 describe('R4 derived invalidation across persona/diary/expression', () => {
@@ -15,15 +18,15 @@ describe('R4 derived invalidation across persona/diary/expression', () => {
     const core = createMyFishCore()
     const { persona, diary, expression } = core.stores
     // Persona: publish a rule citing src-shared.
-    await persona.recordEvidence(evidence('a1', '2026-11-17T07:00:00.000Z', '2026-11-17'))
-    await persona.recordEvidence(evidence('a2', '2026-11-17T09:00:00.000Z', '2026-11-17'))
-    await persona.recordEvidence(evidence('a3', '2026-11-17T16:30:00.000Z', '2026-11-18'))
+    await persona.recordEvidence(evidence('a1', '2026-11-17T07:00:00.000Z', '2026-11-17'), policy)
+    await persona.recordEvidence(evidence('a2', '2026-11-17T09:00:00.000Z', '2026-11-17'), policy)
+    await persona.recordEvidence(evidence('a3', '2026-11-17T16:30:00.000Z', '2026-11-18'), policy)
     const head = await persona.activeRulesRecord()
     const pub = await persona.publish({
-      schema_version: 1, candidate_id: 'inv1', base_revision: head.revision, policy_revision: 'policy-1',
+      schema_version: 1, candidate_id: 'inv1', base_revision: head.revision, policy_revision: behaviorPolicyRevision('owner-1', 1),
       changes: [{ op: 'add', rule: { rule_id: 'rule-inv1', category: 'verbosity', instruction: '回复简短。', evidence_refs: [ref('a1'), ref('a2'), ref('a3')] } }],
       proposed_at: '2026-11-18T00:00:00.000Z',
-    }, head.revision, { policyEpoch: 1 })
+    }, head.revision, policy)
     expect(pub.ok).toBe(true)
     // Diary: one entry sourced from src-shared.
     const appended = await diary.append({
@@ -54,6 +57,44 @@ describe('R4 derived invalidation across persona/diary/expression', () => {
     expect(deletion.diary_removed_entries).toBe(1)
     expect(deletion.expression_revoked_samples).toBe(1)
     expect(deletion.persona_revoked_sources).toBe(2)
+  })
+
+  it('advances the active persona revision when revocation removes one of multiple rules', async () => {
+    const storage = createMemoryDomainStore()
+    const day1 = createMyFishCore({ storage, now: () => '2026-11-18T04:00:00.000Z' })
+    for (const [id, time, day] of [
+      ['a1', '2026-11-17T07:00:00.000Z', '2026-11-17'],
+      ['a2', '2026-11-17T09:00:00.000Z', '2026-11-17'],
+      ['a3', '2026-11-17T16:30:00.000Z', '2026-11-18'],
+    ] as const) await day1.stores.persona.recordEvidence(evidence(id, time, day), policy)
+    let head = await day1.stores.persona.activeRulesRecord()
+    expect((await day1.stores.persona.publish({
+      schema_version: 1, candidate_id: 'rule-a', base_revision: head.revision, policy_revision: behaviorPolicyRevision('owner-1', 1),
+      changes: [{ op: 'add', rule: { rule_id: 'rule-a', category: 'verbosity', instruction: '第一条固定规则。', evidence_refs: [ref('a1'), ref('a2'), ref('a3')] } }],
+      proposed_at: '2026-11-18T00:00:00.000Z',
+    }, head.revision, policy)).ok).toBe(true)
+
+    const day2 = createMyFishCore({ storage, now: () => '2026-11-19T04:00:00.000Z' })
+    for (const [id, time, day] of [
+      ['b1', '2026-11-18T07:00:00.000Z', '2026-11-18'],
+      ['b2', '2026-11-18T09:00:00.000Z', '2026-11-18'],
+      ['b3', '2026-11-18T16:30:00.000Z', '2026-11-19'],
+    ] as const) await day2.stores.persona.recordEvidence(evidence(id, time, day), policy)
+    head = await day2.stores.persona.activeRulesRecord()
+    expect((await day2.stores.persona.publish({
+      schema_version: 1, candidate_id: 'rule-b', base_revision: head.revision, policy_revision: behaviorPolicyRevision('owner-1', 1),
+      changes: [{ op: 'add', rule: { rule_id: 'rule-b', category: 'tone', instruction: '第二条固定规则。', evidence_refs: [ref('b1'), ref('b2'), ref('b3')] } }],
+      proposed_at: '2026-11-19T00:00:00.000Z',
+    }, head.revision, policy)).ok).toBe(true)
+    const before = await day2.stores.persona.activeRulesRecord()
+    expect(before.rules).toHaveLength(2)
+
+    expect(await day2.stores.persona.invalidateSources(['a1'], 11)).toBe('done')
+    const after = await day2.stores.persona.activeRulesRecord()
+    expect(after.revision).not.toBe(before.revision)
+    expect(after.rules.map((rule) => rule.rule_id)).toEqual(['rule-b'])
+    expect((await day2.stores.persona.history()).at(-1)?.kind).toBe('invalidate')
+    expect(day2.snapshot({ role: 'brain', audience: 'group', at: '2026-11-19T05:00:00.000Z' }).sections.find((section) => section.id === 'persona-behavior')?.text).toContain('第二条固定规则。')
   })
 
   it('refuses an empty invalidation (never reports a clean sweep without sources)', async () => {

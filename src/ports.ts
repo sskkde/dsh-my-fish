@@ -87,7 +87,7 @@ export interface MyFishCore {
   observeInteraction(input: InteractionObservation): Promise<InteractionObservationResult>
 }
 
-/** One canonical owner interaction offered for deterministic diary/sample ingestion (see diary/ingest.ts). */
+/** One canonical owner interaction offered for deterministic diary/sample and optional Persona ingestion. */
 export interface InteractionObservation {
   readonly inbound_id: string
   readonly source_event_id: string | null
@@ -96,6 +96,15 @@ export interface InteractionObservation {
   readonly at: string
   readonly source_revision: string
   readonly source_generation: number
+  /** Only the trusted Router may attach this; guards are synchronous, read-only live checks and are never persisted. */
+  readonly persona_learning?: {
+    readonly enabled: boolean
+    readonly owner_id: string
+    readonly policy_epoch: number
+    readonly received_at?: string
+    readonly is_current?: () => boolean
+    readonly is_source_current?: (ref: SourceRef) => boolean
+  }
 }
 
 export interface InteractionObservationResult {
@@ -103,6 +112,9 @@ export interface InteractionObservationResult {
   readonly code: 'RECORDED' | 'ALREADY_RECORDED' | 'NOT_NOTABLE' | 'AUDIENCE_NOT_OWNER' | 'STORE_REFUSED'
   readonly diary_entry_id: string | null
   readonly sample_id: string | null
+  /** Bounded status metadata only; no inbound text or owner/source identity is returned. */
+  readonly persona_code?: string
+  readonly persona_revision?: string | null
 }
 
 /** Where the aggregates are persisted: the host Domain facility, an injected store, or the explicit test memory store. */
@@ -134,7 +146,7 @@ export interface MyFishStatusView {
 
 export interface PersonaHistoryEntry {
   readonly revision: string
-  readonly kind: 'publish' | 'rollback'
+  readonly kind: 'publish' | 'rollback' | 'invalidate'
   readonly at: string
   readonly ruleCount: number
 }
@@ -215,6 +227,8 @@ export interface PersonaSnapshot {
   readonly moodAsOf: string | null
   readonly diary: readonly DiaryEntry[]
   readonly sections: readonly PromptSection[]
+  /** Internal provenance only; never rendered into prompts, logs, or user-facing projections. */
+  readonly personaSources: readonly PersonaSourceDependency[]
   /** R4: the mapped contract audience this snapshot was assembled for (runtime-validated, see `mapAudience`). */
   readonly audience: ContractAudience
 }
@@ -226,6 +240,13 @@ export interface SourceRef {
   readonly generation: number
   readonly audience: ContractAudience
   readonly purpose: string
+}
+
+/** Minimal internal dependency metadata for already-published rules; source text never enters this projection. */
+export interface PersonaSourceDependency {
+  readonly ref: SourceRef
+  readonly owner: string
+  readonly policy_epoch: number
 }
 
 /** Behavior rules the background may learn — the narrow contract categories only (接口契约 §10.4). */
@@ -303,13 +324,13 @@ export interface DomainStore {
 /** Bounded owner-facing Persona port (接口契约 §10; anchors are owner-only and never background-writable). */
 export interface PersonaPort {
   activeRulesRecord(): Promise<{ revision: string; rules: readonly RuleUnit[] }>
-  history(limit?: number): Promise<readonly { revision: string; kind: 'publish' | 'rollback'; at: string; ruleCount: number }[]>
+  history(limit?: number): Promise<readonly { revision: string; kind: 'publish' | 'rollback' | 'invalidate'; at: string; ruleCount: number }[]>
   /** Trusted intake only: records a provenance-bound interaction/correction for later evidence checks. */
-  recordEvidence(evidence: BehaviorEvidence): Promise<{ ok: true } | { ok: false; code: string }>
-  /** Validates the candidate against the current head and the trusted evidence ledger WITHOUT writing. */
-  propose(candidate: BehaviorCandidate, options: { policyEpoch: number }): Promise<{ ok: true; candidateId: string; kind: 'normal' | 'correction' } | { ok: false; code: string }>
-  /** CAS publish: applies the candidate's single change to the head under the Q18 daily quota. */
-  publish(candidate: BehaviorCandidate, expectedRevision: string, options: { policyEpoch: number }): Promise<{ ok: true; revision: string } | { ok: false; code: string }>
+  recordEvidence(evidence: BehaviorEvidence, policy: BehaviorPolicyContext): Promise<{ ok: true } | { ok: false; code: string }>
+  /** Validates the candidate against the current head and trusted same-owner/same-epoch evidence WITHOUT writing. */
+  propose(candidate: BehaviorCandidate, policy: BehaviorPolicyContext): Promise<{ ok: true; candidateId: string; kind: 'normal' | 'correction' } | { ok: false; code: string }>
+  /** CAS publish revalidates base, policy and all evidence/revocations inside the same record update. */
+  publish(candidate: BehaviorCandidate, expectedRevision: string, policy: BehaviorPolicyContext): Promise<{ ok: true; revision: string } | { ok: false; code: string }>
   rollback(targetRevision: string, expectedRevision: string, options: { policyEpoch: number }): Promise<{ ok: true; revision: string } | { ok: false; code: string }>
   invalidateSources(sourceIds: readonly string[], generation: number): Promise<'done' | 'failed'>
 }
@@ -370,4 +391,16 @@ export interface BehaviorEvidence {
   /** Independence key: same key = same source event family, never counted twice. */
   readonly independent_key: string
   readonly owner: string
+  readonly policy_epoch: number
+  readonly policy_revision: string
+  /** Present only for the fixed code-mapped learner; it must match the candidate's stable rule id. */
+  readonly behavior_id?: string
+}
+
+export interface BehaviorPolicyContext {
+  readonly enabled: boolean
+  readonly ownerId: string
+  readonly policyEpoch: number
+  readonly isCurrent?: () => boolean
+  readonly isSourceCurrent?: (ref: SourceRef) => boolean
 }

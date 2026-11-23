@@ -34,6 +34,7 @@ export function buildSnapshot(core: Pick<MyFishCore, 'revision'>, input: Snapsho
   if (!mapped.ok) throw new Error(`AUDIENCE_UNKNOWN:${String(input.audience)}`)
   const audience = mapped.audience
   const persona = stores?.persona.activeRulesSync() ?? { revision: core.revision || IDENTITY_REVISION, rules: [] }
+  const personaSources = stores?.persona.activeSourceDependenciesSync() ?? Object.freeze([])
   const personaRevision = persona.rules.length > 0 ? persona.revision : (core.revision || IDENTITY_REVISION)
   const diaryEntries: readonly DiaryEntry[] = stores !== undefined && input.role === 'dialogue'
     ? stores.diary.select({ audience })
@@ -67,6 +68,7 @@ export function buildSnapshot(core: Pick<MyFishCore, 'revision'>, input: Snapsho
     moodAsOf: null,
     diary: Object.freeze(diaryEntries),
     sections,
+    personaSources,
     audience,
   })
 }

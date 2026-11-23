@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { BehaviorCandidate, BehaviorEvidence, RuleUnit, SourceRef } from '../ports.js'
 
 /**
@@ -26,6 +27,41 @@ export function dayKeyInTz(isoInstant: string, timeZone: string): string {
 
 export const RULE_CATEGORIES: readonly RuleUnit['category'][] = ['verbosity', 'tone', 'format', 'interaction_preference']
 export const RULE_MAX_CODE_POINTS = 300
+
+/** One strict ordinary-preference map; stored prompt text is fixed code, never derived from an owner's message. */
+export interface BehaviorIntent {
+  readonly id: string
+  readonly category: RuleUnit['category']
+  readonly instruction: string
+}
+
+const CONCISE_REPLIES: BehaviorIntent = Object.freeze({
+  id: 'behavior-verbosity-concise-v1',
+  category: 'verbosity',
+  instruction: '回答尽量简洁。',
+})
+const BEHAVIOR_PHRASES: Readonly<Record<string, BehaviorIntent>> = Object.freeze({
+  '我偏好简洁的回答。': CONCISE_REPLIES,
+  '我喜欢简洁的回答。': CONCISE_REPLIES,
+  '我更喜欢简短的回答。': CONCISE_REPLIES,
+})
+
+/** Exact whole-message matching intentionally ignores corrections, free-form commands, quotes and model annotations. */
+export function mapBehaviorIntent(text: string): BehaviorIntent | null {
+  if (typeof text !== 'string') return null
+  const normalized = text.normalize('NFC').trim()
+  return Object.hasOwn(BEHAVIOR_PHRASES, normalized) ? BEHAVIOR_PHRASES[normalized]! : null
+}
+
+export function behaviorIntentById(id: string): BehaviorIntent | null {
+  return id === CONCISE_REPLIES.id ? CONCISE_REPLIES : null
+}
+
+/** Current owner + trusted MyFish policy epoch bind evidence and prevent reuse by a newly bound owner. */
+export function behaviorPolicyRevision(ownerId: string, policyEpoch: number): string {
+  if (ownerId.trim() === '' || !Number.isSafeInteger(policyEpoch) || policyEpoch < 0) throw new Error('PERSONA_POLICY_INVALID')
+  return createHash('sha256').update(JSON.stringify(['persona-policy-v1', ownerId, policyEpoch]), 'utf8').digest('hex').slice(0, 24)
+}
 
 export function isRuleUnit(value: unknown): value is RuleUnit {
   if (typeof value !== 'object' || value === null) return false
