@@ -145,14 +145,33 @@ describe('R4 persona quota and CAS', () => {
     if (!result.ok) expect(result.code).toBe('QUOTA_UNITS_EXCEEDED')
   })
 
-  it('returns STALE_REVISION on a CAS conflict and does not write', async () => {
+  it('returns STALE_REVISION for a stale expected head and does not write', async () => {
     const core = createMyFishCore()
     const { persona } = core.stores
-    const head = await seedThree(core)
-    const stale = await persona.publish(candidate(head, 'p4', ['q1', 'q2', 'q3']), 'persona-empty-v1-not-the-head', policy)
-    expect(stale.ok).toBe(false)
-    if (!stale.ok) expect(stale.code).toBe('STALE_REVISION')
-    expect((await persona.activeRulesRecord()).rules).toHaveLength(0)
+    const priorHead = await seedThree(core)
+    const advance = await persona.publish(candidate(priorHead, 'p4-advance', ['q1', 'q2', 'q3']), priorHead, policy)
+    expect(advance.ok).toBe(true)
+
+    const before = await persona.activeRulesRecord()
+    const staleCandidate = candidate(priorHead, 'p4-stale', ['q1', 'q2', 'q3'])
+    expect(staleCandidate.base_revision).toBe(priorHead)
+    expect(before.revision).not.toBe(priorHead)
+    const stale = await persona.publish(staleCandidate, priorHead, policy)
+    expect(stale).toEqual({ ok: false, code: 'STALE_REVISION' })
+    expect(await persona.activeRulesRecord()).toEqual(before)
+  })
+
+  it('returns CANDIDATE_BASE_REVISION_MISMATCH and does not write when candidate base differs from expectedRevision', async () => {
+    const core = createMyFishCore()
+    const { persona } = core.stores
+    const expectedRevision = await seedThree(core)
+    const before = await persona.activeRulesRecord()
+    const mismatched = candidate('persona-empty-v1-not-the-expected-revision', 'p4-base-mismatch', ['q1', 'q2', 'q3'])
+    expect(mismatched.base_revision).not.toBe(expectedRevision)
+
+    const result = await persona.publish(mismatched, expectedRevision, policy)
+    expect(result).toEqual({ ok: false, code: 'CANDIDATE_BASE_REVISION_MISMATCH' })
+    expect(await persona.activeRulesRecord()).toEqual(before)
   })
 
   it('revalidates same-record source revocation and the current owner/policy at publish time', async () => {
