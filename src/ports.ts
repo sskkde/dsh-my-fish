@@ -22,6 +22,8 @@ export interface PromptSection {
 }
 
 export interface DiaryEntry {
+  /** Stable, non-content entry identity used only for withdrawal fences. */
+  readonly entry_id: string
   readonly at: string
   readonly text: string
 }
@@ -226,6 +228,8 @@ export interface PersonaSnapshot {
   readonly moodRevision: string
   readonly moodAsOf: string | null
   readonly diary: readonly DiaryEntry[]
+  /** Dialogue-only item-level projection, allowing the host to refresh/fence items without parsing prompt prose. */
+  readonly expressionSamples?: readonly { readonly sample_id: string; readonly text: string }[]
   readonly sections: readonly PromptSection[]
   /** Internal provenance only; never rendered into prompts, logs, or user-facing projections. */
   readonly personaSources: readonly PersonaSourceDependency[]

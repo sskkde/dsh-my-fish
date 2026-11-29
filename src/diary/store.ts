@@ -167,7 +167,7 @@ export class DiaryStore implements DiaryPort {
       const tokens = estimateTokens(entry.text)
       if (used + tokens > budget) continue
       used += tokens
-      selected.push(Object.freeze({ at: entry.event_start, text: entry.text }))
+      selected.push(Object.freeze({ entry_id: entry.entry_id, at: entry.event_start, text: entry.text }))
     }
     return Object.freeze(selected)
   }

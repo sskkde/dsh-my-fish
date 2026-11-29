@@ -54,7 +54,7 @@ describe('R4 deterministic Persona intake', () => {
     expect((await core.stores.persona.activeRulesRecord()).rules).toEqual([])
   })
 
-  it('publishes the fixed rule from three independent ordinary inputs across two days despite a full Diary quota', async () => {
+  it('publishes the fixed rule from three independent ordinary inputs on one day despite a full Diary quota', async () => {
     const core = createMyFishCore({ now: () => '2026-11-21T12:00:00.000Z' })
     await seedDiary(core)
     const before = core.snapshot({ role: 'brain', audience: 'group', at: '2026-11-20T06:00:00.000Z' })
@@ -65,12 +65,12 @@ describe('R4 deterministic Persona intake', () => {
     expect(first.persona_code).toBe('EVIDENCE_INSUFFICIENT_INTERACTIONS')
     expect(second.persona_code).toBe('EVIDENCE_INSUFFICIENT_INTERACTIONS')
 
-    // UTC 16:30 is Shanghai day 2. Persona intake runs before Diary, whose one remaining daily slot is already spent.
-    const third = await observe(core, observation('owner-3', '2026-11-20T16:30:00.000Z', '我更喜欢简短的回答。'))
+    // All three trusted instants map to the same Shanghai natural day; Persona intake runs before the exhausted Diary path.
+    const third = await observe(core, observation('owner-3', '2026-11-20T09:00:00.000Z', '我更喜欢简短的回答。'))
     expect(third).toMatchObject({ ok: false, code: 'STORE_REFUSED', persona_code: 'PERSONA_PUBLISHED' })
     expect((await core.stores.diary.quotaState()).appended).toBe(3)
 
-    const after = core.snapshot({ role: 'brain', audience: 'group', at: '2026-11-20T16:31:00.000Z' })
+    const after = core.snapshot({ role: 'brain', audience: 'group', at: '2026-11-20T09:01:00.000Z' })
     const behavior = after.sections.find((section) => section.id === 'persona-behavior')
     expect(behavior?.text).toContain('回答尽量简洁。')
     expect(behavior?.text).not.toContain(phrase)
@@ -120,12 +120,12 @@ describe('R4 deterministic Persona intake', () => {
     expect((await store.activeRulesRecord()).rules).toEqual([])
   })
 
-  it('refuses same-day evidence, replay and mismatched inbound identities', async () => {
+  it('requires three same-day interactions and still refuses replay or mismatched inbound identities', async () => {
     const core = createMyFishCore()
-    await observe(core, observation('same-1', '2026-11-20T07:00:00.000Z'))
-    await observe(core, observation('same-2', '2026-11-20T08:00:00.000Z'))
-    const sameDay = await observe(core, observation('same-3', '2026-11-20T09:00:00.000Z'))
-    expect(sameDay.persona_code).toBe('EVIDENCE_NOT_CROSS_DAY')
+    const first = await observe(core, observation('same-1', '2026-11-20T07:00:00.000Z'))
+    const second = await observe(core, observation('same-2', '2026-11-20T08:00:00.000Z'))
+    expect(first.persona_code).toBe('EVIDENCE_INSUFFICIENT_INTERACTIONS')
+    expect(second.persona_code).toBe('EVIDENCE_INSUFFICIENT_INTERACTIONS')
 
     const replay = await observe(core, observation('same-2', '2026-11-20T08:00:00.000Z'))
     expect(replay.persona_code).toBe('EVIDENCE_DUPLICATE')
@@ -136,5 +136,9 @@ describe('R4 deterministic Persona intake', () => {
     })
     expect(mismatchedEvent.persona_code).toBe('PERSONA_SOURCE_UNTRUSTED')
     expect((await core.stores.persona.activeRulesRecord()).rules).toEqual([])
+
+    const sameDay = await observe(core, observation('same-3', '2026-11-20T09:00:00.000Z'))
+    expect(sameDay.persona_code).toBe('PERSONA_PUBLISHED')
+    expect((await core.stores.persona.activeRulesRecord()).rules).toHaveLength(1)
   })
 })

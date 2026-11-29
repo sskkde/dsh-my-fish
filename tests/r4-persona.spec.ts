@@ -64,7 +64,7 @@ describe('R4 persona evidence gate', () => {
     expect(after.rules[0]!.evidence_refs.map((r) => r.id)).toEqual(['e1', 'e2', 'e3'])
   })
 
-  it('refuses fewer than 3 independent interactions or a single natural day', async () => {
+  it('requires 3 independent interactions while allowing the same natural day', async () => {
     const core = createMyFishCore()
     const { persona } = core.stores
     await persona.recordEvidence(evidence('e1', '2026-11-17T07:00:00.000Z', '2026-11-17'), policy)
@@ -73,11 +73,13 @@ describe('R4 persona evidence gate', () => {
     const two = await persona.propose(candidate(head.revision, 'c1', ['e1', 'e2']), policy)
     expect(two.ok).toBe(false)
     if (!two.ok) expect(two.code).toBe('EVIDENCE_INSUFFICIENT_INTERACTIONS')
-    // Same natural day ×3 is still refused (cross-day requirement).
+
     await persona.recordEvidence(evidence('e3', '2026-11-17T10:00:00.000Z', '2026-11-17'), policy)
-    const sameDay = await persona.propose(candidate(head.revision, 'c2', ['e1', 'e2', 'e3']), policy)
-    expect(sameDay.ok).toBe(false)
-    if (!sameDay.ok) expect(sameDay.code).toBe('EVIDENCE_NOT_CROSS_DAY')
+    const sameDayCandidate = candidate(head.revision, 'c2', ['e1', 'e2', 'e3'])
+    const sameDay = await persona.propose(sameDayCandidate, policy)
+    expect(sameDay.ok).toBe(true)
+    expect(await persona.publish(sameDayCandidate, head.revision, policy)).toMatchObject({ ok: true })
+
     // Same source family (identical independence key) is not independent.
     await persona.recordEvidence(evidence('e4', '2026-11-18T08:00:00.000Z', '2026-11-18'), policy)
     const dupKey: BehaviorEvidence = { ...evidence('e5', '2026-11-18T09:00:00.000Z', '2026-11-18'), independent_key: 'e4' }

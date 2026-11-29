@@ -67,6 +67,7 @@ export function buildSnapshot(core: Pick<MyFishCore, 'revision'>, input: Snapsho
     moodRevision,
     moodAsOf: null,
     diary: Object.freeze(diaryEntries),
+    expressionSamples: Object.freeze(expressionSamples.map((sample) => Object.freeze({ sample_id: sample.sample_id, text: sample.text }))),
     sections,
     personaSources,
     audience,

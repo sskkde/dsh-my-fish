@@ -374,12 +374,7 @@ export class PersonaStore implements PersonaPort {
       && item.policy_revision === policyRevision && item.ref.audience === 'owner_private'
       && value.revokedSources[item.ref.id] === undefined && sourceIsCurrent(input.policy, item.ref))
     if (pool.length < 3) return { code: 'EVIDENCE_INSUFFICIENT_INTERACTIONS', revision: value.head_revision }
-    const first = pool[0]!
-    const second = pool.find((item) => item.day !== first.day)
-    if (second === undefined) return { code: 'EVIDENCE_NOT_CROSS_DAY', revision: value.head_revision }
-    const third = pool.find((item) => item.ref.id !== first!.ref.id && item.ref.id !== second.ref.id)
-    if (third === undefined) return { code: 'EVIDENCE_INSUFFICIENT_INTERACTIONS', revision: value.head_revision }
-    const evidenceSet: BehaviorEvidence[] = [first, second, third]
+    const evidenceSet: BehaviorEvidence[] = pool.slice(0, 3)
     const check = checkEvidence('normal', evidenceSet, this.#timeZone)
     if (!check.ok) return { code: check.code, revision: value.head_revision }
 

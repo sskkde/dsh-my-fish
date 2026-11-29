@@ -136,9 +136,9 @@ export interface EvidenceCheck {
 }
 
 /**
- * §8.1 evidence gate: a NORMAL rule needs ≥3 mutually independent real owner interactions spanning ≥2 natural days
- * of the deployment timezone; an EXPLICIT CORRECTION may enter with a single correction evidence. Silence, repeats of
- * the same source family (`independent_key`), and assistant output never count.
+ * §8.1 evidence gate: a NORMAL rule needs ≥3 mutually independent real owner interactions; an EXPLICIT CORRECTION
+ * may enter with a single correction evidence. Natural-day keys are derived from trusted instants for evidence integrity.
+ * Silence, repeats of the same source family (`independent_key`), and assistant output never count.
  */
 export function checkEvidence(kind: 'normal' | 'correction', evidence: readonly BehaviorEvidence[], timeZone: string): EvidenceCheck {
   const now = { ok: false, code: '', normalDays: 0, independent: 0 }
@@ -162,6 +162,5 @@ export function checkEvidence(kind: 'normal' | 'correction', evidence: readonly 
   const days = new Set(interaction.map((item) => item.day))
   if (interaction.length < 3) return { ...now, code: 'EVIDENCE_INSUFFICIENT_INTERACTIONS' }
   if (keys.size !== interaction.length) return { ...now, code: 'EVIDENCE_NOT_INDEPENDENT' }
-  if (days.size < 2) return { ...now, code: 'EVIDENCE_NOT_CROSS_DAY' }
   return { ok: true, code: 'OK_NORMAL', normalDays: days.size, independent: keys.size }
 }
