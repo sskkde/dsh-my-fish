@@ -2,7 +2,7 @@
 
 ## 范围
 
-本仓库聚焦 DSH-my-fish 的人格双提示词、受控行为演化、精选日记/时序蒸馏、统一心情运行状态、表达学习/选择、Dialogue Agent 与最小管理面板；通过受控接口对接任务、活跃会话协作与共享记忆。先读本仓库 [README.md](README.md)；处于完整工作区中时，同时参考上级 [协作约定](../AGENTS.md) 和当前 [总体架构 v1.3](../docs/03-总体设计/DSH-my-fish-总体架构-v1.3.md)。[立项书 v2.3](../docs/01-立项与需求/DSH-my-fish-项目立项书-v2.3.md) 为需求基线（历史架构 v1.0/v1.1 已于 2026-11-07 清理删除）；[v1.2](<../docs/03-总体设计/DSH-my-fish-总体架构-v1.2.md>)保留为历史基线；总体架构以 v1.3 为基线；Q1–Q28 及[详细设计 v1.0](<../docs/05-实施设计/DSH-my-fish-详细设计-v1.0.md>)、[接口契约 v1.0](<../docs/05-实施设计/DSH-my-fish-接口契约-v1.0.md>)的明确修订优先，流程与实施验收见同目录配套文档。不得继续照搬旧任务口述/链接交付、全人格逐条人审或群记忆逐记录人工搬运。
+本仓库聚焦 DSH-my-fish 的人格双提示词、受控行为演化、精选日记/时序蒸馏、统一心情运行状态、表达学习/选择、Dialogue Agent 与最小管理面板；通过受控接口对接任务、活跃会话协作与共享记忆。先读本仓库 [README.md](README.md)；处于完整工作区中时，同时参考上级 [协作约定](../AGENTS.md)、[当前基线](../docs/当前基线.md) 和当前 [总体架构 v1.3](../docs/03-总体设计/DSH-my-fish-总体架构-v1.3.md)。[立项书 v2.3](../docs/01-立项与需求/DSH-my-fish-项目立项书-v2.3.md) 为需求基线；[现行文档索引](../docs/README.md)列出当前技术合同及效力顺序。Q1–Q28 及[详细设计 v1.0](<../docs/05-实施设计/DSH-my-fish-详细设计-v1.0.md>)、[接口契约 v1.0](<../docs/05-实施设计/DSH-my-fish-接口契约-v1.0.md>)的明确修订优先，流程与实施验收见同目录配套文档。不得继续照搬旧任务口述/链接交付、全人格逐条人审或群记忆逐记录人工搬运。
 
 ## 开发约束
 
@@ -29,10 +29,10 @@
 
 - 通过同进程 PersonaPort/DiaryPort/ExpressionPort/MoodPort 与受控提供方端口连接，不新增 RPC/通用框架；角色 Session 生命周期归 SA fork，本插件提供人格、日记和表达状态，不复制 task/Outbox。
 - Persona/Diary/Mood 新增状态用 Domain/KV 单记录聚合/CAS；跨库幂等恢复。撤权先 durable deny 再异步清理，旧注入换新 Session 代次，恢复先 tombstone/水位。源依赖索引不复制正文或变事实库。
-- 行为初值每天最多发布1次、每次最多1规则且 `changed_units/max(10,current_rule_count)<=0.1`，普通证据至少3独立真实 owner 互动跨2自然日，明确纠正可单证据；无滚动累计变化额度。日记每日总3条/单条300 Unicode字符/注入1200 tokens，7/30天事件年龄，默认 Asia/Shanghai。
+- 行为初值每天最多发布1次、每次最多1规则且 `changed_units/max(10,current_rule_count)<=0.1`；普通人格学习须至少3条独立、真实、可信的 owner 互动，可在同一自然日满足，不要求跨日。少于3条、重复/重放来源、转述、失效或无权来源不计；明确纠正仍按既有单证据规则且不扩展。保留当前 owner/策略/受众、来源独立性、基准 revision 和单次变化比例检查，无滚动累计变化额度；详见[人格学习同日验收增补](<../docs/06-开发实施/DSH-my-fish-R4-R5人格学习同日验收增补-2026-11-28.md>)。日记每日总3条/单条300 Unicode字符/注入1200 tokens，7/30天事件年龄，默认 Asia/Shanghai。
 - P1 心情/主动关切/精细表达排序默认关闭，疲劳关闭，Jev关闭先shadow；后台有界维护，不常驻自主学习。Persona/Diary 的任务经历只来自核实Report，不把任务正文、索引或摘要再灌新交互；Dialogue 不借日记/心情原因绕过“不口述结果”。
 - QQ文件交付、封存和unknown统一归原Outbox；不在本插件新增发送器。文档来源/撤权也传 artifact；已送第三方副本无法承诺撤回。精准审批每次须具体引用/ID，不消费孤立“确认”。
-- 本轮仅文档落盘与静态校验，不编写实现、运行产品测试、安装、QQ实发、提交或推送。
+- 文档修订、代码实现、构建、测试、安装、QQ 实发、提交与推送各按具体任务授权；文档修订或隔离结果不自动授权产品操作、发布或生产部署。
 
 ## v1.3 补齐边界
 
@@ -42,4 +42,4 @@
 
 ## 验证
 
-R2 最小只读包的有效命令来自 `package.json`：`npm run typecheck`、`npm test`、`npm run build`；构建输出为 `lib/index.js` 与 `lib/index.d.ts`，`node_modules/` 和 `lib/` 均为忽略产物。工具依赖由批次安装 overlay 提供，不在本仓库声明 `devDependencies` 或自行安装。该包的本地类型检查、单测与构建不代表宿主集成或完整产品门禁通过；详见本仓库 [README](README.md)。
+本仓库当前 `package.json` 定义的本地脚本为 `npm run typecheck`（`tsc --noEmit`）、`npm test`（`vitest run`）和 `npm run build`（`tsdown`）。这些是包级命令；执行须有具体任务授权，脚本可用或本地检查通过均不代表宿主集成、完整产品门禁通过或生产已获授权。详见本仓库 [README](README.md)。
