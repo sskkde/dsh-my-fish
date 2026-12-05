@@ -32,6 +32,7 @@ export interface SnapshotInput {
   readonly role: Role
   readonly audience: Audience
   readonly at: string
+  readonly basePromptOverride?: string
 }
 
 /**

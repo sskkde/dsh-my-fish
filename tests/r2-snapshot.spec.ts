@@ -1,8 +1,119 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { createMyFishCore } from '../src/index.js'
-import type { SnapshotInput } from '../src/ports.js'
+import {
+  createMyFishCore,
+  DEFAULT_BRAIN_PROMPT,
+  DEFAULT_DIALOGUE_PROMPT,
+} from '../src/index.js'
+import type {
+  BehaviorCandidate,
+  BehaviorEvidence,
+  BehaviorPolicyContext,
+  DiaryCandidate,
+  SnapshotInput,
+  SourceRef,
+} from '../src/ports.js'
+import { behaviorPolicyRevision } from '../src/persona/model.js'
 
 const at = '2026-11-11T00:00:00.000Z'
+const policy: BehaviorPolicyContext = { enabled: true, ownerId: 'owner-1', policyEpoch: 1 }
+const DIARY_TEXT = '那天我们一起整理了书架。'
+const QUOTE = '今天也要一起加油呀。'
+const QUOTE_SOURCE = `开场白：${QUOTE}（然后大家继续。）`
+
+function sourceRef(id: string): SourceRef {
+  return { id, revision: 'rev-1', generation: 0, audience: 'owner_private', purpose: 'interaction' }
+}
+
+function evidence(id: string, time: string, day: string): BehaviorEvidence {
+  return {
+    ref: sourceRef(id),
+    kind: 'interaction',
+    at: time,
+    day,
+    independent_key: id,
+    owner: 'owner-1',
+    policy_epoch: 1,
+    policy_revision: behaviorPolicyRevision('owner-1', 1),
+  }
+}
+
+function behaviorCandidate(base: string, id: string, evidenceIds: readonly string[]): BehaviorCandidate {
+  return {
+    schema_version: 1,
+    candidate_id: id,
+    base_revision: base,
+    policy_revision: behaviorPolicyRevision('owner-1', 1),
+    changes: [{
+      op: 'add',
+      rule: {
+        rule_id: `rule-${id}`,
+        category: 'verbosity',
+        instruction: '回复保持两句话以内。',
+        evidence_refs: evidenceIds.map((item) => sourceRef(item)),
+      },
+    }],
+    proposed_at: '2026-11-18T00:00:00.000Z',
+  }
+}
+
+function diaryCandidate(): DiaryCandidate {
+  return {
+    schema_version: 1,
+    candidate_id: 'diary-1',
+    base_revision: 'diary-empty-v1',
+    event_start: '2026-11-16T10:00:00.000Z',
+    event_end: '2026-11-16T11:00:00.000Z',
+    text_first_person: DIARY_TEXT,
+    uncertainty: 'qualified',
+    source_refs: [sourceRef('diary-1-src')],
+    audience: 'owner_private',
+    parent_entry_ids: [],
+    layer: 'entry',
+  }
+}
+
+async function seedDialogueStores(core: ReturnType<typeof createMyFishCore>): Promise<void> {
+  const { persona } = core.stores
+  await persona.recordEvidence(evidence('e1', '2026-11-17T07:00:00.000Z', '2026-11-17'), policy)
+  await persona.recordEvidence(evidence('e2', '2026-11-17T09:00:00.000Z', '2026-11-17'), policy)
+  await persona.recordEvidence(evidence('e3', '2026-11-17T16:30:00.000Z', '2026-11-18'), policy)
+  const head = await persona.activeRulesRecord()
+  const published = await persona.publish(behaviorCandidate(head.revision, 'c1', ['e1', 'e2', 'e3']), head.revision, policy)
+  expect(published).toMatchObject({ ok: true })
+
+  const appended = await core.stores.diary.append(diaryCandidate())
+  expect(appended.ok).toBe(true)
+
+  const proposed = await core.stores.expression.propose({
+    sample: {
+      sample_id: 'sample-1',
+      quote_start: 4,
+      quote_end: 4 + [...QUOTE].length,
+      text: QUOTE,
+      tags: ['鼓励'],
+      audience: 'owner_private',
+    },
+    source_ref: sourceRef('sample-1-src'),
+    source_event_id: 'sample-event-1',
+    source_text: QUOTE_SOURCE,
+  })
+  expect(proposed.ok).toBe(true)
+  const sample = core.stores.expression.inspect('sample-1').sample!
+  const approved = await core.stores.expression.approve('sample-1', {
+    quoteSha256: createHash('sha256').update(QUOTE, 'utf8').digest('hex'),
+    reviewRevision: sample.review_revision,
+    audience: 'owner_private',
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  }, {
+    actor: 'owner',
+    audience: 'owner_private',
+    sourceEventRef: 'qq:private:sample-event-1',
+    policyEpoch: 1,
+    at: '2026-11-18T00:00:00.000Z',
+  })
+  expect(approved.disposition).toBe('accepted')
+}
 
 describe('R2 immutable persona snapshots', () => {
   it('returns the same revision and fields for repeated identical input', () => {
@@ -54,5 +165,54 @@ describe('R2 immutable persona snapshots', () => {
 
     expect(brain.sections).not.toEqual(dialogue.sections)
     expect(brain.revision).not.toBe(dialogue.revision)
+  })
+})
+
+describe('R2 base prompt override', () => {
+  it('replaces the role base prompt when non-empty and falls back to the built-in prompt otherwise', () => {
+    const core = createMyFishCore()
+
+    const customBrain = '自定义大脑职责：只做受控决策，不直接回复用户。'
+    const brain = core.snapshot({ role: 'brain', audience: 'private', at, basePromptOverride: customBrain })
+    expect(brain.sections.filter((section) => section.id === 'identity').map((section) => section.text)).toEqual([customBrain])
+
+    const defaultBrain = core.snapshot({ role: 'brain', audience: 'private', at })
+    expect(defaultBrain.sections.find((section) => section.id === 'identity')?.text).toBe(DEFAULT_BRAIN_PROMPT)
+    const emptyBrain = core.snapshot({ role: 'brain', audience: 'private', at, basePromptOverride: '   ' })
+    expect(emptyBrain.sections.find((section) => section.id === 'identity')?.text).toBe(DEFAULT_BRAIN_PROMPT)
+
+    const customDialogue = '自定义对话职责：自然、简洁地表达。'
+    const dialogue = core.snapshot({ role: 'dialogue', audience: 'private', at, basePromptOverride: customDialogue })
+    expect(dialogue.sections.find((section) => section.id === 'identity')?.text).toBe(customDialogue)
+    const defaultDialogue = core.snapshot({ role: 'dialogue', audience: 'private', at })
+    expect(defaultDialogue.sections.find((section) => section.id === 'identity')?.text).toBe(DEFAULT_DIALOGUE_PROMPT)
+  })
+
+  it('hashes the override into revision while keeping identical content stable', () => {
+    const core = createMyFishCore()
+    const first = core.snapshot({ role: 'brain', audience: 'private', at, basePromptOverride: '版本一' })
+    const same = core.snapshot({ role: 'brain', audience: 'private', at: '2026-11-11T03:00:00.000Z', basePromptOverride: '版本一' })
+    const changed = core.snapshot({ role: 'brain', audience: 'private', at, basePromptOverride: '版本二' })
+    const fallback = core.snapshot({ role: 'brain', audience: 'private', at })
+
+    expect(same.revision).toBe(first.revision)
+    expect(changed.revision).not.toBe(first.revision)
+    expect(fallback.revision).not.toBe(first.revision)
+  })
+
+  it('preserves Persona, Dialogue-only diary and expression sections under an override', async () => {
+    const core = createMyFishCore()
+    await seedDialogueStores(core)
+
+    const dialogue = core.snapshot({ role: 'dialogue', audience: 'private', at, basePromptOverride: '自定义对话职责' })
+    expect(dialogue.sections.find((section) => section.id === 'identity')?.text).toBe('自定义对话职责')
+    expect(dialogue.sections.find((section) => section.id === 'persona-behavior')?.text).toContain('两句话以内')
+    expect(dialogue.sections.find((section) => section.id === 'diary')?.text).toContain(DIARY_TEXT)
+    expect(dialogue.sections.find((section) => section.id === 'expression-samples')?.text).toContain(QUOTE)
+
+    const brain = core.snapshot({ role: 'brain', audience: 'private', at, basePromptOverride: '自定义大脑职责' })
+    expect(brain.sections.find((section) => section.id === 'persona-behavior')?.text).toContain('两句话以内')
+    expect(brain.sections.some((section) => section.id === 'diary')).toBe(false)
+    expect(brain.sections.some((section) => section.id === 'expression-samples')).toBe(false)
   })
 })

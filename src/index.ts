@@ -16,7 +16,7 @@ import type {
   StorageMode,
 } from './ports.js'
 import { buildSnapshot, type SnapshotStores } from './snapshot.js'
-import { IDENTITY_REVISION } from './prompts.js'
+import { DEFAULT_BRAIN_PROMPT, DEFAULT_DIALOGUE_PROMPT, IDENTITY_REVISION } from './prompts.js'
 import { PersonaStore, createMemoryDomainStore } from './persona/store.js'
 import { DiaryStore } from './diary/store.js'
 import { observeInteraction as ingestInteraction } from './diary/ingest.js'
@@ -65,6 +65,7 @@ export type {
   StorageMode,
 } from './ports.js'
 export { mapAudience } from './ports.js'
+export { DEFAULT_BRAIN_PROMPT, DEFAULT_DIALOGUE_PROMPT, IDENTITY_REVISION }
 export { parseManagementCommand, executeManagementCommand, isManagementCommand, MANAGEMENT_SYNTAX_REVISION } from './management/commands.js'
 export type { InspectPreview } from './management/commands.js'
 export { createMemoryDomainStore, createFileDomainStore, PersonaStore } from './persona/store.js'

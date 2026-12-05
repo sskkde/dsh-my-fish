@@ -1,16 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
-  brainSections,
-  dialogueSections,
-  IDENTITY_NAME,
+  DEFAULT_BRAIN_PROMPT,
+  DEFAULT_DIALOGUE_PROMPT,
   IDENTITY_REVISION,
-} from '../src/prompts.js'
+} from '../src/index.js'
+import { brainSections, dialogueSections, IDENTITY_NAME } from '../src/prompts.js'
 
 describe('R2 role prompt sections', () => {
-  it('uses the same identity with role-appropriate first and second person', () => {
+  it('exports the full default role prompts and uses role-appropriate first and second person', () => {
     const brain = brainSections().map((item) => item.text).join('\n')
     const dialogue = dialogueSections().map((item) => item.text).join('\n')
 
+    expect(brain).toBe(DEFAULT_BRAIN_PROMPT)
+    expect(dialogue).toBe(DEFAULT_DIALOGUE_PROMPT)
     expect(brain).toContain('你')
     expect(brain).not.toMatch(/^\s*我是/)
     expect(dialogue).toContain('我是')
@@ -21,12 +23,36 @@ describe('R2 role prompt sections', () => {
     expect(dialogue).toContain(IDENTITY_REVISION)
   })
 
-  it('contains no task facts and clearly states that learning has not started', () => {
+  it('covers Brain decision, handoff and privacy boundaries', () => {
+    expect(DEFAULT_BRAIN_PROMPT).toContain('brain_decide')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('brain_progress_notify')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('decision_basis')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('include_memory_summary')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('工单')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('群聊')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('私聊')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('系统提示词')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('Asia/Shanghai')
+    expect(DEFAULT_BRAIN_PROMPT).not.toContain('{{model}}')
+  })
+
+  it('covers Dialogue expression, factual fidelity and audience restraint', () => {
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('我是')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('绝不编造')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('任务文档正文')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('群聊')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('私聊')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('Asia/Shanghai')
+    expect(DEFAULT_DIALOGUE_PROMPT).not.toContain('{{model}}')
+  })
+
+  it('contains no unresolved template placeholders or runtime credentials', () => {
     const text = [...brainSections(), ...dialogueSections()]
       .map((item) => item.text)
       .join('\n')
 
-    expect(text).not.toMatch(/ticket|票号|结论|摘要|命令|路径/i)
-    expect(text).toMatch(/尚未学习|目前无日记/)
+    expect(text).not.toMatch(/\{\{[^}]+\}\}/u)
+    expect(text).not.toMatch(/sk-[A-Za-z0-9]/u)
+    expect(text).not.toContain('/vol1')
   })
 })
