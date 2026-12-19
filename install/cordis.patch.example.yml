@@ -1,28 +1,50 @@
 # 示例 profile patch：将条目合并到目标 profile 的 cordis.patch.yml。
 # 插件安装后请以对应版本的部署说明核对配置项；不要提交填入真实凭据的 profile 文件。
-# 第一个条目挂载 dsh-superagent；用实际 profile entry id 替换占位符。
-- id: '<dsh-superagent-entry-id>'
+# 第一个条目配置 dsh-superagent；id 必须与 profile 中已安装的 entry id 一致。
+- id: 'dsh-superagent'
+  name: 'dsh-superagent'
   config:
-    stateDir: '<...>'
-    brain:
-      model: '<...>'
-      apiKeyEnv: '<BRAIN_API_KEY>'
-    dialogue:
-      model: '<...>'
-      apiKeyEnv: '<DIALOGUE_API_KEY>'
+    stateDir: '<绝对路径，如 /path/to/myfish-state>'
+    # 非必填：Brain / Dialogue 的模型路由；provider 与 model 必须同时填写。
+    brainModel:
+      provider: '<provider>'
+      model: '<model>'
+      # reasoningEffort: '<low|medium|high>'
+    dialogueModel:
+      provider: '<provider>'
+      model: '<model>'
     jev:
       # provider 选择 neohorse 或 openai-chat；mode 选择 off、shadow 或 bypass。
+      enabled: true
       provider: '<neohorse|openai-chat>'
       mode: '<off|shadow|bypass>'
-      endpoint: '<...>'
+      endpoint: '<https://...>'
       model: '<...>'
       apiKeyEnv: '<JEV_API_KEY>'
-      bypassMinConfidence: '<...>'
-    channelPolicy: {}
-    # projectsRoot 是 DSH 主机上的本地 projects 根目录；按部署布局填写，不要复制占位符。
-    projectsRoot: '<...>'
-# 第二个条目挂载 QQ OneBot bridge；用实际 profile entry id 替换占位符。
-- id: '<qq-onebot-bridge-entry-id>'
+      deadlineMs: 1500
+      bypassMinConfidence: 0.85
+    channelPolicy:
+      # 以下两项必须同时非空，否则渠道默认拒绝；ownerIds 填任务参与者 QQ 号，allowedGroups 填群号。
+      ownerIds: ['<OWNER_QQ_ID>']
+      allowedGroups: ['<GROUP_ID>']
+      transportToken: '<TRANSPORT_TOKEN>'
+      hostCapability: '<HOST_CAPABILITY>'
+      managementOwnerId: '<OWNER_QQ_ID>'
+      personaLearningEnabled: false
+# 注意：本地 projectsRoot 属于管理面板 Settings → Executor（policy）配置，不在本 deployment patch 中；
+# 请在面板的 Executor 设置里填写绝对路径，或保持为空以禁用 Brain 新建本地项目。
+# 第二个条目配置 QQ OneBot bridge；id 必须与 profile 中已安装的 entry id 一致。
+- id: 'dsh-qq-onebot-bridge'
+  name: 'dsh-qq-onebot-bridge'
   config:
-    endpoint: '<...>'
-    tokenEnv: '<ONEBOT_ACCESS_TOKEN>'
+    host: 127.0.0.1
+    port: 6700
+    accessToken: '<ONEBOT_ACCESS_TOKEN>'
+    # 空数组默认拒绝；至少填入 owner 的 QQ 号与需要服务的群号（数字，不要加引号）。
+    allowUsers: []
+    allowGroups: []
+    # 机器人 QQ 号；0 表示不按 @ 定向（群聊仍受 replyOnlyWhenMentioned 控制）。
+    botQq: 0
+    routerOnly: true
+    routerAuthToken: '<TRANSPORT_TOKEN>'
+    hostCapability: '<HOST_CAPABILITY>'
