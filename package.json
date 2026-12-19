@@ -1,7 +1,14 @@
 {
   "name": "dsh-my-fish",
-  "version": "0.0.1",
+  "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "description": "DSH plugin providing My Fish identity, persona, diary, and expression services.",
+  "repository": "https://github.com/sskkde/dsh-my-fish",
+  "homepage": "https://github.com/sskkde/dsh-my-fish",
+  "bugs": {
+    "url": "https://github.com/sskkde/dsh-my-fish/issues"
+  },
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",

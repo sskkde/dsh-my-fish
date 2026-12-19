@@ -1,0 +1,30 @@
+name: 缺陷报告
+description: 报告可复现的问题（请勿填写凭据或私人数据）
+title: "[Bug]: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: "提交前请移除访问令牌、密钥、账号标识和私人聊天内容。"
+  - type: textarea
+    id: summary
+    attributes:
+      label: 问题描述
+      description: 简要说明实际发生了什么。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 提供最小复现步骤；不要附带凭据或私人数据。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为与相关版本
+      description: 说明预期结果以及 DSH / 插件版本。
+    validations:
+      required: true

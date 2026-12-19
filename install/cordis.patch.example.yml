@@ -1,0 +1,28 @@
+# 示例 profile patch：将条目合并到目标 profile 的 cordis.patch.yml。
+# 插件安装后请以对应版本的部署说明核对配置项；不要提交填入真实凭据的 profile 文件。
+# 第一个条目挂载 dsh-superagent；用实际 profile entry id 替换占位符。
+- id: '<dsh-superagent-entry-id>'
+  config:
+    stateDir: '<...>'
+    brain:
+      model: '<...>'
+      apiKeyEnv: '<BRAIN_API_KEY>'
+    dialogue:
+      model: '<...>'
+      apiKeyEnv: '<DIALOGUE_API_KEY>'
+    jev:
+      # provider 选择 neohorse 或 openai-chat；mode 选择 off、shadow 或 bypass。
+      provider: '<neohorse|openai-chat>'
+      mode: '<off|shadow|bypass>'
+      endpoint: '<...>'
+      model: '<...>'
+      apiKeyEnv: '<JEV_API_KEY>'
+      bypassMinConfidence: '<...>'
+    channelPolicy: {}
+    # projectsRoot 是 DSH 主机上的本地 projects 根目录；按部署布局填写，不要复制占位符。
+    projectsRoot: '<...>'
+# 第二个条目挂载 QQ OneBot bridge；用实际 profile entry id 替换占位符。
+- id: '<qq-onebot-bridge-entry-id>'
+  config:
+    endpoint: '<...>'
+    tokenEnv: '<ONEBOT_ACCESS_TOKEN>'
