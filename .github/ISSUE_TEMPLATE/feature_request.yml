@@ -1,0 +1,23 @@
+name: 功能建议
+description: 提出与项目目标相关的改进建议
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: "请勿提交密钥、访问令牌、个人信息或私人聊天内容。"
+  - type: textarea
+    id: problem
+    attributes:
+      label: 要解决的问题
+      description: 描述当前限制或使用场景。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议方案
+      description: 说明期望行为，以及可能的替代方案。
+    validations:
+      required: true
