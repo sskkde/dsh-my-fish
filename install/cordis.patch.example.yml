@@ -48,3 +48,17 @@
     routerOnly: true
     routerAuthToken: '<TRANSPORT_TOKEN>'
     hostCapability: '<HOST_CAPABILITY>'
+# 第三个条目配置按模型路由热态压缩；以下 provider/model 均为脱敏占位符。
+# 示例按 1M context window 估算约 56k/128k 触发线；需按实际窗口、输出上限与路由调整。
+- id: 'compaction-basic'
+  name: '@deepseek-ai/dsh-compaction-basic'
+  config:
+    modelPolicies:
+      - provider: '<brain-provider>'
+        model: '<brain-model>'
+        thresholdRatio: 0.056
+        retainTokens: 8000
+      - provider: '<dialogue-provider>'
+        model: '<dialogue-model>'
+        thresholdRatio: 0.128
+        retainTokens: 16000
