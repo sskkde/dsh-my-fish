@@ -60,16 +60,18 @@ done
 
 release_url="$RELEASE_ROOT/$VERSION"
 if ((DRY_RUN)); then
+  pkg_dir="${DSH_HOME:-$HOME/.dsh}/packages/dsh-my-fish/$VERSION"
   printf 'Dry run: no network requests or installation commands will run.\n'
   printf 'Release: %s\n' "$release_url"
   printf 'Profile: %s\n' "$PROFILE"
-  printf 'Plan: read SHA256SUMS, discover the .tgz assets, download the selected archives, and verify them with sha256sum -c SHA256SUMS before installation.\n'
+  printf 'Archive cache: %s\n' "$pkg_dir"
+  printf 'Plan: read SHA256SUMS, discover the 4 .tgz assets, download the selected archives, verify them with sha256sum -c SHA256SUMS, persist them under %s, and install them together.\n' "$pkg_dir"
   if ((MINIMAL)); then
-    printf 'Minimal: omit the memory plugin archive.\n'
+    printf 'Minimal: install 3 core plugin archives and omit the memory plugin archive.\n'
   else
-    printf 'Install all three plugin archives, including the optional memory plugin.\n'
+    printf 'Install all 4 plugin archives, including the optional memory plugin.\n'
   fi
-  printf 'Install each verified archive with: dsh plugin --profile %s add <archive>\n' "$PROFILE"
+  printf 'Install verified archives with: dsh plugin --profile %s add <persisted-archives...>\n' "$PROFILE"
   exit 0
 fi
 
@@ -115,7 +117,7 @@ while IFS= read -r line || [[ -n "$line" ]]; do
   fi
 done < "$source_sums"
 
-((${#all_assets[@]} == 3)) || fail "expected exactly three .tgz entries in SHA256SUMS; found ${#all_assets[@]}"
+((${#all_assets[@]} == 4)) || fail "expected exactly four .tgz entries in SHA256SUMS; found ${#all_assets[@]}"
 ((memory_count == 1)) || fail "expected exactly one memory plugin archive in SHA256SUMS; found $memory_count"
 ((${#selected_assets[@]} > 0)) || fail "no plugin archives selected"
 printf '%s\n' "${selected_lines[@]}" > "$manifest"
@@ -129,10 +131,17 @@ if ! (cd -- "$tmp_dir" && sha256sum -c SHA256SUMS); then
   fail "SHA256 verification failed; no plugins were installed"
 fi
 
+pkg_dir="${DSH_HOME:-$HOME/.dsh}/packages/dsh-my-fish/$VERSION"
+mkdir -p -- "$pkg_dir" || fail "could not create persistent package directory: $pkg_dir"
+installed_paths=()
 for archive in "${selected_assets[@]}"; do
-  if ! dsh plugin --profile "$PROFILE" add "$tmp_dir/$archive"; then
-    fail "DSH could not install archive: $archive"
-  fi
+  cp -f -- "$tmp_dir/$archive" "$pkg_dir/$archive" || fail "could not persist verified archive: $archive"
+  installed_paths+=("$pkg_dir/$archive")
 done
+cp -f -- "$manifest" "$pkg_dir/SHA256SUMS" || fail "could not persist SHA256SUMS"
 
-printf 'Installation complete for profile %s from %s.\n' "$PROFILE" "$VERSION"
+if ! dsh plugin --profile "$PROFILE" add "${installed_paths[@]}"; then
+  fail "DSH could not install archives from $pkg_dir"
+fi
+
+printf 'Installation complete for profile %s from %s (archives stored in %s).\n' "$PROFILE" "$VERSION" "$pkg_dir"

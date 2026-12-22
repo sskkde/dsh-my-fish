@@ -1,5 +1,9 @@
 # 示例 profile patch：将条目合并到目标 profile 的 cordis.patch.yml。
 # 插件安装后请以对应版本的部署说明核对配置项；不要提交填入真实凭据的 profile 文件。
+# 必装核心服务：为 dsh-superagent 提供 ctx.myFishCore。
+- insert:
+    - id: dsh-my-fish
+      name: dsh-my-fish
 # 第一个条目配置 dsh-superagent；id 必须与 profile 中已安装的 entry id 一致。
 - id: 'dsh-superagent'
   name: 'dsh-superagent'
@@ -49,6 +53,8 @@
     routerAuthToken: '<TRANSPORT_TOKEN>'
     hostCapability: '<HOST_CAPABILITY>'
 # 第三个条目配置按模型路由热态压缩；以下 provider/model 均为脱敏占位符。
+# 注意：在 Web profile 下顶层 compaction-basic 默认被 @deepseek-ai/dsh-web-app 禁用；
+# 实际需在对应会话预设（如 dsh-superagent-router-preset）内嵌的 compaction-basic 中配置 modelPolicies。
 # 示例按 1M context window 估算约 56k/128k 触发线；需按实际窗口、输出上限与路由调整。
 - id: 'compaction-basic'
   name: '@deepseek-ai/dsh-compaction-basic'

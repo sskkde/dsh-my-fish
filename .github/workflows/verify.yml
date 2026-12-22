@@ -50,3 +50,27 @@ jobs:
           npm run build
           test -f lib/index.js
           test -f lib/index.d.ts
+
+      - name: Pack tarball
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          npm pack --pack-destination artifacts > /dev/null
+          sha256sum artifacts/*.tgz | tee artifacts/sha256sum.txt
+          {
+            echo '### dsh-my-fish artifact'
+            echo ''
+            echo '```'
+            cat artifacts/sha256sum.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-my-fish-${{ github.sha }}
+          path: |
+            artifacts/*.tgz
+            artifacts/sha256sum.txt
+          retention-days: 14
+          if-no-files-found: error

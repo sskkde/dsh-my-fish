@@ -40,7 +40,7 @@ chmod +x install.sh
 ./install.sh --profile web --minimal
 ```
 
-默认 profile 是 `web`、默认版本是 `v0.1.0`。也可从已检出的本仓运行 `bash install/install.sh --profile <profile> --minimal`。脚本根据 Release 的 `SHA256SUMS` 发现归档文件名，只在校验成功后调用 `dsh plugin --profile <profile> add <archive>`。完成后按你的 profile 管理方式重载或重启 DSH，再确认 NapCat 与 OneBot v11 bridge 连通。
+默认 profile 是 `web`、默认版本是 `v0.1.0`。也可从已检出的本仓运行 `bash install/install.sh --profile <profile> --minimal`。脚本根据 Release 的 `SHA256SUMS` 发现 **4 个**插件归档（`--minimal` 安装 `dsh-my-fish`、`dsh-superagent`、`dsh-qq-onebot-bridge` 3 个核心包；去掉 `--minimal` 安装含可选记忆插件在内的全部 4 个包），校验通过后持久化存放到 `${DSH_HOME:-~/.dsh}/packages/dsh-my-fish/<version>`，再一次性调用 `dsh plugin --profile <profile> add <persisted-archives...>`（避免临时目录清理导致悬空 `file:` 依赖）。完成后按你的 profile 管理方式重载或重启 DSH，再确认 NapCat 与 OneBot v11 bridge 连通。
 
 ## 可选：官方 OpenViking 记忆
 
