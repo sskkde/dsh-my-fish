@@ -82,6 +82,13 @@ export class DomainTableStore implements DomainStore {
     return { revision: record.revision, value: record.value as V }
   }
 
+  /** Construction-time synchronous read straight from the domain's authoritative in-memory table (no await chain). */
+  readSync<V>(key: string): DomainRecord<V> | undefined {
+    const record = this.#table.get(key)
+    if (record === undefined) return undefined
+    return { revision: record.revision, value: record.value as V }
+  }
+
   async update<V>(key: string, expectedRevision: string | undefined, mutate: (current: V | undefined) => V): Promise<CasResult<V>> {
     const previous = this.#chains.get(key) ?? Promise.resolve()
     let release!: () => void

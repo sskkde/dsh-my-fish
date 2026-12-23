@@ -366,6 +366,12 @@ export type CasResult<V> =
 
 export interface DomainStore {
   read<V>(key: string): Promise<DomainRecord<V> | undefined>
+  /**
+   * Optional construction-time synchronous read of the adapter's already-loaded local view. It never waits on async
+   * hydration and is not part of the `read`/`update` contract; it exists only so a store owner can seed its in-memory
+   * mirror before the first synchronous snapshot.
+   */
+  readSync?<V>(key: string): DomainRecord<V> | undefined
   update<V>(
     key: string,
     expectedRevision: string | undefined,
