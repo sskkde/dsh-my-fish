@@ -6,6 +6,7 @@ import type {
   MyFishAdminSurface,
   MyFishCore,
   MyFishManagementSurface,
+  MyFishProfileWriteSurface,
   MyFishStatusView,
   PersonaAdminView,
   PersonaHistoryEntry,
@@ -15,8 +16,9 @@ import type {
   SnapshotInput,
   StorageMode,
 } from './ports.js'
+import type { OnboardingProfileRecord } from './profile/model.js'
 import { buildSnapshot, type SnapshotStores } from './snapshot.js'
-import { DEFAULT_BRAIN_PROMPT, DEFAULT_DIALOGUE_PROMPT, IDENTITY_REVISION } from './prompts.js'
+import { IDENTITY_REVISION } from './prompts.js'
 import { PersonaStore, createMemoryDomainStore } from './persona/store.js'
 import { DiaryStore } from './diary/store.js'
 import { observeInteraction as ingestInteraction } from './diary/ingest.js'
@@ -25,6 +27,7 @@ import { executeManagementCommand, parseManagementCommand } from './management/c
 import { DIARY_DAILY_LIMIT, DIARY_ENTRY_MAX_CODE_POINTS, DIARY_INJECTION_TOKEN_BUDGET } from './diary/model.js'
 import { derivedDeletionState } from './revocation/derived.js'
 import { openMyFishDomain, type StorageDomainFacility } from './domain-store.js'
+import { ProfileStore } from './profile/store.js'
 
 export type {
   Audience,
@@ -64,8 +67,51 @@ export type {
   SourceRef,
   StorageMode,
 } from './ports.js'
+export {
+  DEFAULT_BRAIN_PROMPT,
+  DEFAULT_DIALOGUE_PROMPT,
+  IDENTITY_NAME,
+  IDENTITY_REVISION,
+  ONBOARDING_PROFILE_SECTION_ID,
+  onboardingProfileSection,
+  renderBrainPrompt,
+  renderDialoguePrompt,
+} from './prompts.js'
 export { mapAudience } from './ports.js'
-export { DEFAULT_BRAIN_PROMPT, DEFAULT_DIALOGUE_PROMPT, IDENTITY_REVISION }
+export type {
+  BaseProfileFields,
+  BaseProfileFieldKey,
+  OnboardingProfileRecord,
+  OnboardingStatus,
+  OvSyncState,
+  OvSyncStatus,
+  ProfileUpdatedBy,
+  ProfileWriteAuthContext,
+  ProfileWriteInput,
+  ProfileWriteResult,
+} from './profile/model.js'
+export {
+  DEFAULT_ONBOARDING_PROFILE,
+  ONBOARDING_PROFILE_EMPTY_REVISION,
+  ONBOARDING_STATUSES,
+  OV_SYNC_STATES,
+  PROFILE_FIELD_KEYS,
+  PROFILE_FIELD_LIMITS,
+  PROFILE_INITIAL_REVISION,
+  PROFILE_UPDATED_BY,
+  isOnboardingStatus,
+  isOvSyncState,
+  isProfileFieldKey,
+  isProfileUpdatedBy,
+  isProfileWriteAuthorized,
+  sanitizeBaseProfileFields,
+  sanitizeProfileText,
+  truncateProfileText,
+  validateBaseProfileFields,
+  validateOvSyncStatus,
+} from './profile/model.js'
+export { ProfileStore, ProfileStore as OnboardingProfileStore, ONBOARDING_PROFILE_KEY } from './profile/store.js'
+export type { MyFishProfileWriteSurface } from './ports.js'
 export { parseManagementCommand, executeManagementCommand, isManagementCommand, MANAGEMENT_SYNTAX_REVISION } from './management/commands.js'
 export type { InspectPreview } from './management/commands.js'
 export { createMemoryDomainStore, createFileDomainStore, PersonaStore } from './persona/store.js'
@@ -119,7 +165,7 @@ export interface MyFishHost {
 }
 
 export interface MyFishCoreWithStores extends MyFishCore {
-  readonly stores: SnapshotStores
+  readonly stores: SnapshotStores & { readonly profile: ProfileStore }
 }
 
 /**
@@ -176,6 +222,7 @@ function createAdmin(
   storageMode: StorageMode,
   timeZone: string,
   now: () => string,
+  profileStore: ProfileStore,
 ): MyFishAdminSurface {
   const window = (offset: number | undefined, limit: number | undefined, max: number) => ({
     offset: Math.max(0, offset ?? 0),
@@ -206,6 +253,9 @@ function createAdmin(
     async persona(): Promise<PersonaAdminView> {
       const active = await stores.persona.activeRulesRecord()
       return Object.freeze({ revision: active.revision, rules: Object.freeze([...active.rules]) })
+    },
+    async profile(): Promise<OnboardingProfileRecord> {
+      return profileStore.read()
     },
     async personaHistory(limit?: number): Promise<readonly PersonaHistoryEntry[]> {
       return stores.persona.history(limit)
@@ -277,7 +327,8 @@ export function createMyFishCore(options?: MyFishCoreOptions): MyFishCoreWithSto
   const persona = new PersonaStore(storage, { timeZone, now })
   const diary = new DiaryStore(storage, { timeZone, now })
   const expression = new ExpressionStore(storage, { now })
-  const stores: SnapshotStores = { persona, diary, expression }
+  const profile = new ProfileStore(storage, { now })
+  const stores: SnapshotStores & { readonly profile: ProfileStore } = { persona, diary, expression, profile }
   const revision = options?.revision ?? IDENTITY_REVISION
   const management: MyFishManagementSurface = {
     parse(text: string) {
@@ -285,6 +336,17 @@ export function createMyFishCore(options?: MyFishCoreOptions): MyFishCoreWithSto
     },
     async execute(command, auth) {
       return executeManagementCommand(expression, command, auth)
+    },
+  }
+  const profileWrite: MyFishProfileWriteSurface = {
+    save(input, expectedRevision, auth, options) {
+      return profile.save(input, expectedRevision, auth, options)
+    },
+    setStatus(status, expectedRevision, auth, options) {
+      return profile.setStatus(status, expectedRevision, auth, options)
+    },
+    updateOvSync(sync, expectedRevision) {
+      return profile.updateOvSync(sync, expectedRevision)
     },
   }
   const observeOwnerInteraction: MyFishCore['observeInteraction'] = async (input) => {
@@ -328,7 +390,8 @@ export function createMyFishCore(options?: MyFishCoreOptions): MyFishCoreWithSto
       return buildSnapshot(core, input, stores)
     },
     management,
-    admin: createAdmin(revision, stores, storageMode, timeZone, now),
+    profileWrite,
+    admin: createAdmin(revision, stores, storageMode, timeZone, now, profile),
     observeInteraction: observeOwnerInteraction,
     stores,
   }

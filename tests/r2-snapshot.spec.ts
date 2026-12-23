@@ -215,4 +215,23 @@ describe('R2 base prompt override', () => {
     expect(brain.sections.some((section) => section.id === 'diary')).toBe(false)
     expect(brain.sections.some((section) => section.id === 'expression-samples')).toBe(false)
   })
+
+  it('always keeps the independent onboarding-profile section under a role override', async () => {
+    const core = createMyFishCore()
+    const initial = await core.admin.profile()
+    const saved = await core.profileWrite.save({ aiName: '小鱼', ownerAddress: '老板' }, initial.revision, {
+      actor: 'owner',
+      audience: 'owner_private',
+    })
+    expect(saved.ok).toBe(true)
+
+    for (const role of ['brain', 'dialogue'] as const) {
+      const snapshot = core.snapshot({ role, audience: 'private', at, basePromptOverride: '自定义角色职责' })
+      expect(snapshot.sections.find((section) => section.id === 'identity')?.text).toBe('自定义角色职责')
+      const profile = snapshot.sections.find((section) => section.id === 'onboarding-profile')
+      expect(profile).toBeDefined()
+      expect(profile?.text).toContain('小鱼')
+      expect(profile?.text).toContain('老板')
+    }
+  })
 })
