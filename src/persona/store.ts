@@ -17,6 +17,11 @@ class MemoryDomainStore implements DomainStore {
     return this.#records.get(key) as DomainRecord<V> | undefined
   }
 
+  /** Construction-time synchronous read from the in-process map (no await chain). */
+  readSync<V>(key: string): DomainRecord<V> | undefined {
+    return this.#records.get(key) as DomainRecord<V> | undefined
+  }
+
   async update<V>(key: string, expectedRevision: string | undefined, mutate: (current: V | undefined) => V): Promise<CasResult<V>> {
     const previous = this.#chains.get(key) ?? Promise.resolve()
     let release!: () => void
@@ -53,6 +58,17 @@ class FileDomainStore implements DomainStore {
 
   async read<V>(key: string): Promise<DomainRecord<V> | undefined> {
     await this.#chains.get(key)
+    try {
+      const raw = JSON.parse(readFileSync(this.#path(key), 'utf8')) as DomainRecord<V>
+      if (typeof raw?.revision !== 'string' || raw.value === undefined) return undefined
+      return raw
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Construction-time synchronous JSON read; missing, unparseable or malformed records fail closed as undefined. */
+  readSync<V>(key: string): DomainRecord<V> | undefined {
     try {
       const raw = JSON.parse(readFileSync(this.#path(key), 'utf8')) as DomainRecord<V>
       if (typeof raw?.revision !== 'string' || raw.value === undefined) return undefined

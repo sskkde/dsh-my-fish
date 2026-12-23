@@ -112,6 +112,26 @@ describe('T01 onboarding profile store', () => {
     expect(loaded.status).toBe('uninitialized')
   })
 
+  it('hydrates a saved profile synchronously for the first snapshot of a new core', async () => {
+    const storage = createMemoryDomainStore()
+    const core1 = createMyFishCore({ storage, now })
+    const rev = await core1.admin.profile()
+    const saved = await core1.profileWrite.save({ aiName: '小鱼', ownerAddress: '老板' }, rev.revision, OWNER_AUTH)
+    expect(saved.ok).toBe(true)
+    if (!saved.ok) throw new Error(saved.code)
+
+    // Deliberately NO `await core2.admin.profile()`: the constructor-time hydration must already be visible to the
+    // synchronous snapshot path (process restart → first turn arrives before the async read settles).
+    const core2 = createMyFishCore({ storage, now })
+    const snapshot = core2.snapshot({ role: 'dialogue', audience: 'private', at: NOW })
+
+    expect(snapshot.sections.find((item) => item.id === 'identity')?.text).toContain('我是 小鱼')
+    const profileSection = snapshot.sections.find((item) => item.id === ONBOARDING_PROFILE_SECTION_ID)
+    expect(profileSection).toBeDefined()
+    expect(profileSection?.text).toContain('小鱼')
+    expect(profileSection?.text).toContain('老板')
+  })
+
   it('refuses non-owner and non-owner-private writes', async () => {
     const core = createMyFishCore({ now })
     const initial = await core.admin.profile()

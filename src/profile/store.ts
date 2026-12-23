@@ -17,6 +17,7 @@ import {
   isProfileFieldKey,
   isProfileUpdatedBy,
   isProfileWriteAuthorized,
+  sanitizeBaseProfileFields,
   validateBaseProfileFields,
   validateOvSyncStatus,
 } from './model.js'
@@ -37,7 +38,9 @@ function isStoredProfile(value: unknown): value is OnboardingProfileRecord {
   const raw = value as Record<string, unknown>
   if (typeof raw.revision !== 'string' || raw.revision.length === 0) return false
   if (!isOnboardingStatus(raw.status)) return false
-  if (typeof raw.fields !== 'object' || raw.fields === null || Array.isArray(raw.fields)) return false
+  // Shape-only check: `fields` must be a plain object whose keys are whitelisted and whose values are strings. The
+  // lenient sanitizer clips over-budget values instead of rejecting them, so an older max-length record stays valid.
+  if (!sanitizeBaseProfileFields(raw.fields).ok) return false
   if (typeof raw.updatedAt !== 'string') return false
   if (!isProfileUpdatedBy(raw.updatedBy)) return false
   if (!validateOvSyncStatus(raw.ovSync).ok) return false
@@ -173,7 +176,14 @@ export class ProfileStore {
   constructor(store: DomainStore, options: { now?: () => string } = {}) {
     this.#store = store
     this.#now = options.now ?? (() => new Date().toISOString())
-    void this.read()
+    // T01: the first snapshot may arrive before the async read settles, so seed the sync mirror from the adapter's
+    // construction-time view first. The async read below still refreshes from the authoritative store; its rejection
+    // is swallowed here so a failing background hydration cannot become an unhandled rejection.
+    const hydrated = store.readSync?.(ONBOARDING_PROFILE_KEY)
+    if (hydrated !== undefined && isStoredProfile(hydrated.value)) {
+      this.#current = freezeProfile(hydrated.value)
+    }
+    void this.read().catch(() => {})
   }
 
   /** Latest readable profile; the default uninitialized record is returned until the first write. */
