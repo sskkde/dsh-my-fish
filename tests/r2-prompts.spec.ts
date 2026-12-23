@@ -4,7 +4,7 @@ import {
   DEFAULT_DIALOGUE_PROMPT,
   IDENTITY_REVISION,
 } from '../src/index.js'
-import { brainSections, dialogueSections, IDENTITY_NAME } from '../src/prompts.js'
+import { brainSections, dialogueSections, IDENTITY_NAME, renderBrainPrompt, renderDialoguePrompt } from '../src/prompts.js'
 
 describe('R2 role prompt sections', () => {
   it('exports the full default role prompts and uses role-appropriate first and second person', () => {
@@ -44,6 +44,15 @@ describe('R2 role prompt sections', () => {
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('私聊')
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('Asia/Shanghai')
     expect(DEFAULT_DIALOGUE_PROMPT).not.toContain('{{model}}')
+  })
+
+  it('supports a dynamic AI name while keeping the default fallback intact', () => {
+    expect(renderBrainPrompt('小鱼')).toContain('你是 小鱼 的大脑角色')
+    expect(renderDialoguePrompt('小鱼')).toContain('我是 小鱼，在 QQ 上')
+    expect(renderBrainPrompt('')).toBe(DEFAULT_BRAIN_PROMPT)
+    expect(renderDialoguePrompt('   ')).toBe(DEFAULT_DIALOGUE_PROMPT)
+    expect(brainSections(undefined, '小鱼')[0]?.text).toContain('小鱼')
+    expect(dialogueSections(undefined, '小鱼')[0]?.text).toContain('小鱼')
   })
 
   it('contains no unresolved template placeholders or runtime credentials', () => {

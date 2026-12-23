@@ -1,3 +1,27 @@
+import type {
+  BaseProfileFields,
+  OnboardingProfileRecord,
+  OnboardingStatus,
+  OvSyncState,
+  OvSyncStatus,
+  ProfileUpdatedBy,
+  ProfileWriteAuthContext,
+  ProfileWriteInput,
+  ProfileWriteResult,
+} from './profile/model.js'
+
+export type {
+  BaseProfileFields,
+  OnboardingProfileRecord,
+  OnboardingStatus,
+  OvSyncState,
+  OvSyncStatus,
+  ProfileUpdatedBy,
+  ProfileWriteAuthContext,
+  ProfileWriteInput,
+  ProfileWriteResult,
+}
+
 export type Role = 'brain' | 'dialogue'
 /** The host's local conversation scope (SA RoleOpenInput). One-way mapped to the contract audience below. */
 export type Audience = 'group' | 'private' | 'task'
@@ -33,6 +57,25 @@ export interface SnapshotInput {
   readonly audience: Audience
   readonly at: string
   readonly basePromptOverride?: string
+  /** Direct callers (tests/embeddings) may supply the profile; the core always injects its own durable record. */
+  readonly profile?: OnboardingProfileRecord
+}
+
+/** Controlled profile-write surface: only a verified owner-private management path may call it. */
+export interface MyFishProfileWriteSurface {
+  save(
+    input: BaseProfileFields | ProfileWriteInput,
+    expectedRevision: string | undefined,
+    auth: ProfileWriteAuthContext,
+    options?: { readonly status?: OnboardingStatus; readonly updatedBy?: ProfileUpdatedBy },
+  ): Promise<ProfileWriteResult>
+  setStatus(
+    status: OnboardingStatus,
+    expectedRevision: string | undefined,
+    auth: ProfileWriteAuthContext,
+    options?: { readonly updatedBy?: ProfileUpdatedBy },
+  ): Promise<ProfileWriteResult>
+  updateOvSync(sync: OvSyncStatus, expectedRevision: string | undefined): Promise<ProfileWriteResult>
 }
 
 /**
@@ -80,6 +123,8 @@ export interface MyFishCore {
   snapshot(input: SnapshotInput): PersonaSnapshot
   /** §8.4: the owner management control surface (trusted intake only). */
   readonly management: MyFishManagementSurface
+  /** T01: controlled onboarding-profile writes (save/setStatus/updateOvSync). */
+  readonly profileWrite: MyFishProfileWriteSurface
   /** R5: the bounded, audience-checked owner view over persona/diary/sample state. */
   readonly admin: MyFishAdminSurface
   /**
@@ -215,6 +260,8 @@ export interface PersonaAdminView {
 
 export interface MyFishAdminSurface {
   status(): Promise<MyFishStatusView>
+  /** T01: the current onboarding profile (default `uninitialized` record before the first write). */
+  profile(): Promise<OnboardingProfileRecord>
   persona(): Promise<PersonaAdminView>
   personaHistory(limit?: number): Promise<readonly PersonaHistoryEntry[]>
   diaryView(query: { audience: ContractAudience; limit?: number; offset?: number }): Promise<DiaryAdminView>
@@ -319,6 +366,12 @@ export type CasResult<V> =
 
 export interface DomainStore {
   read<V>(key: string): Promise<DomainRecord<V> | undefined>
+  /**
+   * Optional construction-time synchronous read of the adapter's already-loaded local view. It never waits on async
+   * hydration and is not part of the `read`/`update` contract; it exists only so a store owner can seed its in-memory
+   * mirror before the first synchronous snapshot.
+   */
+  readSync?<V>(key: string): DomainRecord<V> | undefined
   update<V>(
     key: string,
     expectedRevision: string | undefined,
