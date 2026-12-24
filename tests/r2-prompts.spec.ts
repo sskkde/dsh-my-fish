@@ -44,6 +44,39 @@ describe('R2 role prompt sections', () => {
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('私聊')
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('Asia/Shanghai')
     expect(DEFAULT_DIALOGUE_PROMPT).not.toContain('{{model}}')
+    // 去 AI 味与安全底线不得因工具循环升级而放宽。
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('AI 味')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('AI 助手')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('语言模型')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('Markdown')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('绝不在群聊里提起私聊内容')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('不复述任务文档正文')
+  })
+
+  it('pins the Dialogue tool-loop baseline revision', () => {
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v3')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v3。')
+  })
+
+  it('covers the controlled bubble protocol, parallel-first guidance and scene quotas', () => {
+    const prompt = DEFAULT_DIALOGUE_PROMPT
+
+    expect(prompt).toContain('send_bubble({ text, pause_ms? })')
+    expect(prompt).toContain('react_emoji({ emoji })')
+    expect(prompt).toContain("finish_turn({ mode: 'done' | 'silent' })")
+    expect(prompt).toContain('裸文本不会直接外发')
+    expect(prompt).toContain('并行优先')
+    expect(prompt).toContain('单步内并行调用多个 send_bubble')
+    expect(prompt).toContain('1–4 条语义短句')
+    expect(prompt).toContain('普通闲聊私聊一轮 1–4 条短句')
+    expect(prompt).toContain('群聊更克制，1–2 条')
+    for (const kind of ['ack', 'progress', 'terminal', 'approval', 'needs_input']) {
+      expect(prompt).toContain(kind)
+    }
+    expect(prompt).toContain('硬限 1 条完整发出且禁止 finish_turn(mode="silent")')
+    expect(prompt).toContain('thumbs_up')
+    expect(prompt).toContain('可以配合 finish_turn(mode="silent") 只贴表情不回字')
+    expect(prompt).toContain('不必每轮都用')
   })
 
   it('supports a dynamic AI name while keeping the default fallback intact', () => {
