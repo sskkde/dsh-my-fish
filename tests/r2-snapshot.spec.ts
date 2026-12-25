@@ -4,6 +4,7 @@ import {
   createMyFishCore,
   DEFAULT_BRAIN_PROMPT,
   DEFAULT_DIALOGUE_PROMPT,
+  IDENTITY_REVISION,
 } from '../src/index.js'
 import type {
   BehaviorCandidate,
@@ -165,6 +166,27 @@ describe('R2 immutable persona snapshots', () => {
 
     expect(brain.sections).not.toEqual(dialogue.sections)
     expect(brain.revision).not.toBe(dialogue.revision)
+  })
+
+  it('pins the Dialogue tool-loop baseline in the identity section only', () => {
+    const core = createMyFishCore()
+    const dialogue = core.snapshot({ role: 'dialogue', audience: 'private', at })
+    const brain = core.snapshot({ role: 'brain', audience: 'private', at })
+    const dialogueIdentity = dialogue.sections.find((section) => section.id === 'identity')?.text ?? ''
+    const brainIdentity = brain.sections.find((section) => section.id === 'identity')?.text ?? ''
+
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v3')
+    expect(dialogueIdentity).toBe(DEFAULT_DIALOGUE_PROMPT)
+    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v3。')
+    expect(dialogueIdentity).toContain('send_bubble({ text, pause_ms? })')
+    expect(dialogueIdentity).toContain('react_emoji({ emoji })')
+    expect(dialogueIdentity).toContain("finish_turn({ mode: 'done' | 'silent' })")
+    expect(dialogueIdentity).toContain('普通闲聊私聊一轮 1–4 条短句')
+    expect(dialogueIdentity).toContain('群聊更克制，1–2 条')
+    expect(dialogueIdentity).toContain('禁止 finish_turn(mode="silent")')
+    expect(brainIdentity).toBe(DEFAULT_BRAIN_PROMPT)
+    expect(brainIdentity).not.toContain('send_bubble')
+    expect(brainIdentity).not.toContain('react_emoji')
   })
 })
 
