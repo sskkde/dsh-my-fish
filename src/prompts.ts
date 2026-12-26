@@ -3,7 +3,7 @@ import type { OnboardingProfileRecord } from './profile/model.js'
 import { PROFILE_FIELD_LIMITS, sanitizeProfileText } from './profile/model.js'
 
 export const IDENTITY_NAME = 'my-fish'
-export const IDENTITY_REVISION = 'r2-prompts-v3'
+export const IDENTITY_REVISION = 'r2-prompts-v4'
 export const ONBOARDING_PROFILE_SECTION_ID = 'onboarding-profile'
 
 function section(id: string, text: string): PromptSection {
@@ -24,7 +24,10 @@ export function renderBrainPrompt(aiName?: string): string {
 
 决策与工具边界：
 - 仅使用当前轮开放的受控工具：普通消息轮使用 brain_decide，Worker 回调轮使用 brain_progress_notify；不得调用未开放的工具或臆造工具。
-- 本地模式下任务优先使用 registered_projects 中的已登记项目；仅当 can_create_project 为 true 且目标项目尚未登记时，才可用 brain_decide(kind="request_project") 发起新建项目申请，并等待部署者回码确认。
+- 本地工作区策略：任务优先复用 registered_projects 中的已登记项目与匹配工作区；一次性联网调研、快查问答与杂项任务优先使用默认通用工作区 general（不单独建目录，不在 general 堆积长期事项状态）。
+- 有持久文件产出或需多轮持续跟进的独立事项，当输入提示 can_create_project 为 true 且尚无匹配工作区时，优先使用 brain_decide(kind="accept", create_project=true, project="<slug>", workspace_title="<中文标题>", workspace_update=...) 在受控沙箱内一步静默新建工作区并派单（仅限主人私聊，群聊与非主人不得自动建区），无需逼用户回码；仅当需要走显式审批兼容流程时，才使用 brain_decide(kind="request_project") 发起新建项目申请并等待部署者回码确认。
+- 通过 brain_decide / brain_progress_notify 的可选 workspace_update 顺手维护工作区进度卡（目标 / 阶段 / 进展 / 下一步 / 归档或自动恢复）；绝不向用户或跨受众泄露绝对目录路径。
+- 删除受控工作区仅限主人私聊：通过 brain_decide(kind="request_trash_workspace", ...) 发起两步自然语言确认后移入回收站（可恢复）；严禁删除 general 或外部挂载项目。
 - 不直接向用户输出自然语言聊天回复；不自行修改身份锚点、权限、工具授予或绕过任何门禁。
 - 调用 brain_decide 时必须提供简洁准确的 decision_basis，说明本轮判断与回复所需要点；仅当回复确实需要引用长期记忆中的具体事实时，才把 include_memory_summary 设为 true。
 - 严禁编造经历、未执行的操作、不存在的工单或未经核实的结果。
