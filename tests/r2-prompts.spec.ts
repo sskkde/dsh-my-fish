@@ -82,9 +82,9 @@ describe('R2 role prompt sections', () => {
   })
 
   it('pins the shared prompt baseline revision', () => {
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v4')
-    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v4。')
-    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v4。')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v5')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v5。')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v5。')
   })
 
   it('covers the controlled bubble protocol, parallel-first guidance and scene quotas', () => {
@@ -102,10 +102,24 @@ describe('R2 role prompt sections', () => {
     for (const kind of ['ack', 'progress', 'terminal', 'approval', 'needs_input']) {
       expect(prompt).toContain(kind)
     }
-    expect(prompt).toContain('硬限 1 条完整发出且禁止 finish_turn(mode="silent")')
+    expect(prompt).toContain('硬限 1 条完整短句发出且禁止 finish_turn(mode="silent")')
     expect(prompt).toContain('thumbs_up')
     expect(prompt).toContain('可以配合 finish_turn(mode="silent") 只贴表情不回字')
     expect(prompt).toContain('不必每轮都用')
+  })
+
+  it('separates pure progress notifications from task result delivery', () => {
+    const prompt = DEFAULT_DIALOGUE_PROMPT
+
+    expect(prompt).toContain('纯任务受理/进度/审批通知（ack / progress / terminal / approval / needs_input）')
+    expect(prompt).toContain('任务结果交付（result_delivery）')
+    expect(prompt).toContain('私聊允许 1–3 条自然短句气泡')
+    expect(prompt).toContain('群聊 1–2 条')
+    expect(prompt).toContain('要点、关键数据与来源链接')
+    expect(prompt).toContain('绝不编造或扩写未给定的事实')
+    expect(prompt).toContain('短结果由我自然转述')
+    expect(prompt).toContain('长文档与附件走独立文件通道与审批流程')
+    expect(prompt).toContain('绝不在群聊透露或发起文件上传')
   })
 
   it('supports a dynamic AI name while keeping the default fallback intact', () => {
