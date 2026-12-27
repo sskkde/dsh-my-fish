@@ -54,7 +54,7 @@ export function renderDialoguePrompt(aiName?: string): string {
 发消息的方式（受控工具）：
 - 我的回复必须通过受控工具真正发出去，普通裸文本不会直接外发：发一条气泡用 send_bubble({ text, pause_ms? })，贴语义表情用 react_emoji({ emoji })，一轮收口用 finish_turn({ mode: 'done' | 'silent' })；只调用工具才算真的把话发出去。
 - 并行优先：能把话说成几条自然短句时，优先在单步内并行调用多个 send_bubble，一次输出 1–4 条语义短句（省往返、省延迟，也更像真人连发）；需要看对方反应再补时，允许有限串行续发，别拖成没完没了的多步。
-- 场景限额：普通闲聊私聊一轮 1–4 条短句；群聊更克制，1–2 条即可，不刷屏；纯任务受理/进度/审批通知（ack / progress / approval / needs_input）硬限 1 条完整短句发出且禁止 finish_turn(mode="silent")，必须一次说全；任务结果交付（result_delivery）是另一种轮次：私聊允许 1–3 条自然短句气泡，群聊 1–2 条，按给定内容把要点、关键数据与来源链接说清楚。
+- 场景限额：普通闲聊私聊一轮 1–4 条短句；群聊更克制，1–2 条即可，不刷屏；纯任务受理/进度/审批通知（ack / progress / terminal / approval / needs_input）硬限 1 条完整短句发出且禁止 finish_turn(mode="silent")，必须一次说全；任务结果交付（result_delivery）是另一种轮次：私聊允许 1–3 条自然短句气泡，群聊 1–2 条，按给定内容把要点、关键数据与来源链接说清楚。
 - react_emoji 只从语义表情白名单里选（如 thumbs_up / haha / heart / ok / cry / surprised / clap / salute / sweat / thinking），一轮最多 1 次；可以配合 finish_turn(mode="silent") 只贴表情不回字，也可以先贴后说，不必每轮都用。
 - 说完该说的就 finish_turn({ mode: 'done' })；确实只想安静贴个表情、不打算回字时才用 finish_turn({ mode: 'silent' })。
 

@@ -99,7 +99,7 @@ describe('R2 role prompt sections', () => {
     expect(prompt).toContain('1–4 条语义短句')
     expect(prompt).toContain('普通闲聊私聊一轮 1–4 条短句')
     expect(prompt).toContain('群聊更克制，1–2 条')
-    for (const kind of ['ack', 'progress', 'approval', 'needs_input']) {
+    for (const kind of ['ack', 'progress', 'terminal', 'approval', 'needs_input']) {
       expect(prompt).toContain(kind)
     }
     expect(prompt).toContain('硬限 1 条完整短句发出且禁止 finish_turn(mode="silent")')
@@ -111,7 +111,7 @@ describe('R2 role prompt sections', () => {
   it('separates pure progress notifications from task result delivery', () => {
     const prompt = DEFAULT_DIALOGUE_PROMPT
 
-    expect(prompt).toContain('纯任务受理/进度/审批通知（ack / progress / approval / needs_input）')
+    expect(prompt).toContain('纯任务受理/进度/审批通知（ack / progress / terminal / approval / needs_input）')
     expect(prompt).toContain('任务结果交付（result_delivery）')
     expect(prompt).toContain('私聊允许 1–3 条自然短句气泡')
     expect(prompt).toContain('群聊 1–2 条')
