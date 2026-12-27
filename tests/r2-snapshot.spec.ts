@@ -168,16 +168,16 @@ describe('R2 immutable persona snapshots', () => {
     expect(brain.revision).not.toBe(dialogue.revision)
   })
 
-  it('pins the Dialogue tool-loop baseline in the identity section only', () => {
+  it('pins the shared prompt baseline in the identity section only', () => {
     const core = createMyFishCore()
     const dialogue = core.snapshot({ role: 'dialogue', audience: 'private', at })
     const brain = core.snapshot({ role: 'brain', audience: 'private', at })
     const dialogueIdentity = dialogue.sections.find((section) => section.id === 'identity')?.text ?? ''
     const brainIdentity = brain.sections.find((section) => section.id === 'identity')?.text ?? ''
 
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v3')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v4')
     expect(dialogueIdentity).toBe(DEFAULT_DIALOGUE_PROMPT)
-    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v3。')
+    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v4。')
     expect(dialogueIdentity).toContain('send_bubble({ text, pause_ms? })')
     expect(dialogueIdentity).toContain('react_emoji({ emoji })')
     expect(dialogueIdentity).toContain("finish_turn({ mode: 'done' | 'silent' })")
@@ -185,6 +185,10 @@ describe('R2 immutable persona snapshots', () => {
     expect(dialogueIdentity).toContain('群聊更克制，1–2 条')
     expect(dialogueIdentity).toContain('禁止 finish_turn(mode="silent")')
     expect(brainIdentity).toBe(DEFAULT_BRAIN_PROMPT)
+    expect(brainIdentity).toContain('默认通用工作区 general')
+    expect(brainIdentity).toContain('create_project=true')
+    expect(brainIdentity).toContain('workspace_update')
+    expect(brainIdentity).toContain('request_trash_workspace')
     expect(brainIdentity).not.toContain('send_bubble')
     expect(brainIdentity).not.toContain('react_emoji')
   })

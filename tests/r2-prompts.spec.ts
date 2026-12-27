@@ -36,6 +36,34 @@ describe('R2 role prompt sections', () => {
     expect(DEFAULT_BRAIN_PROMPT).not.toContain('{{model}}')
   })
 
+  it('covers the Brain local workspace policy for general, silent creation, ledger updates and trash', () => {
+    const prompt = DEFAULT_BRAIN_PROMPT
+
+    expect(prompt).toContain('默认通用工作区 general')
+    expect(prompt).toContain('一次性联网调研')
+    expect(prompt).toContain('快查问答')
+    expect(prompt).toContain('杂项任务')
+    expect(prompt).toContain('不在 general 堆积长期事项状态')
+    expect(prompt).toContain('持久文件产出')
+    expect(prompt).toContain('多轮持续跟进')
+    expect(prompt).toContain('can_create_project 为 true')
+    expect(prompt).toContain('brain_decide(kind="accept", create_project=true, project="<slug>", workspace_title="<中文标题>", workspace_update=...)')
+    expect(prompt).toContain('一步静默新建工作区并派单')
+    expect(prompt).toContain('仅限主人私聊')
+    expect(prompt).toContain('无需逼用户回码')
+    expect(prompt).toContain('brain_decide(kind="request_project")')
+    expect(prompt).toContain('显式审批兼容流程')
+    expect(prompt).toContain('brain_progress_notify')
+    expect(prompt).toContain('workspace_update')
+    expect(prompt).toContain('进度卡')
+    expect(prompt).toContain('归档或自动恢复')
+    expect(prompt).toContain('绝不向用户或跨受众泄露绝对目录路径')
+    expect(prompt).toContain('brain_decide(kind="request_trash_workspace", ...)')
+    expect(prompt).toContain('两步自然语言确认')
+    expect(prompt).toContain('移入回收站')
+    expect(prompt).toContain('严禁删除 general 或外部挂载项目')
+  })
+
   it('covers Dialogue expression, factual fidelity and audience restraint', () => {
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('我是')
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('绝不编造')
@@ -53,9 +81,10 @@ describe('R2 role prompt sections', () => {
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('不复述任务文档正文')
   })
 
-  it('pins the Dialogue tool-loop baseline revision', () => {
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v3')
-    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v3。')
+  it('pins the shared prompt baseline revision', () => {
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v4')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v4。')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v4。')
   })
 
   it('covers the controlled bubble protocol, parallel-first guidance and scene quotas', () => {
