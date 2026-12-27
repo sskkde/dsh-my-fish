@@ -175,15 +175,19 @@ describe('R2 immutable persona snapshots', () => {
     const dialogueIdentity = dialogue.sections.find((section) => section.id === 'identity')?.text ?? ''
     const brainIdentity = brain.sections.find((section) => section.id === 'identity')?.text ?? ''
 
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v4')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v5')
     expect(dialogueIdentity).toBe(DEFAULT_DIALOGUE_PROMPT)
-    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v4。')
+    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v5。')
     expect(dialogueIdentity).toContain('send_bubble({ text, pause_ms? })')
     expect(dialogueIdentity).toContain('react_emoji({ emoji })')
     expect(dialogueIdentity).toContain("finish_turn({ mode: 'done' | 'silent' })")
     expect(dialogueIdentity).toContain('普通闲聊私聊一轮 1–4 条短句')
     expect(dialogueIdentity).toContain('群聊更克制，1–2 条')
     expect(dialogueIdentity).toContain('禁止 finish_turn(mode="silent")')
+    expect(dialogueIdentity).toContain('result_delivery')
+    expect(dialogueIdentity).toContain('私聊允许 1–3 条自然短句气泡')
+    expect(dialogueIdentity).toContain('群聊 1–2 条')
+    expect(dialogueIdentity).toContain('绝不编造或扩写未给定的事实')
     expect(brainIdentity).toBe(DEFAULT_BRAIN_PROMPT)
     expect(brainIdentity).toContain('默认通用工作区 general')
     expect(brainIdentity).toContain('create_project=true')
