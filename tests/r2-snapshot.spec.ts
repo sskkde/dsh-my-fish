@@ -175,9 +175,9 @@ describe('R2 immutable persona snapshots', () => {
     const dialogueIdentity = dialogue.sections.find((section) => section.id === 'identity')?.text ?? ''
     const brainIdentity = brain.sections.find((section) => section.id === 'identity')?.text ?? ''
 
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v6')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v7')
     expect(dialogueIdentity).toBe(DEFAULT_DIALOGUE_PROMPT)
-    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v6。')
+    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v7。')
     expect(dialogueIdentity).toContain('send_bubble({ text, pause_ms? })')
     expect(dialogueIdentity).toContain('react_emoji({ emoji })')
     expect(dialogueIdentity).toContain("finish_turn({ mode: 'done' | 'silent' })")
@@ -191,6 +191,8 @@ describe('R2 immutable persona snapshots', () => {
     expect(dialogueIdentity).toContain('长报告被静默封存时')
     expect(dialogueIdentity).toContain('完整报告已留档，需要看文件随时说')
     expect(dialogueIdentity).toContain('如实告知删除了哪条记录')
+    expect(dialogueIdentity).toContain('刚接下轻查询')
+    expect(dialogueIdentity).toContain('不说“已排队”“任务已受理”“工单”等机器内部术语')
     expect(brainIdentity).toBe(DEFAULT_BRAIN_PROMPT)
     expect(brainIdentity).toContain('默认通用工作区 general')
     expect(brainIdentity).toContain('create_project=true')
