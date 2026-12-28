@@ -81,10 +81,64 @@ describe('R2 role prompt sections', () => {
     expect(DEFAULT_DIALOGUE_PROMPT).toContain('不复述任务文档正文')
   })
 
+  it('covers Brain delivery modes, artifact follow-up, sealed report reads and memory tools', () => {
+    const prompt = DEFAULT_BRAIN_PROMPT
+
+    // 口语优先交付与追问外发
+    expect(prompt).toContain('delivery_mode')
+    expect(prompt).toContain('默认 \'chat\'')
+    expect(prompt).toContain('≤1000 字简短口语结论')
+    expect(prompt).toContain('仅当用户明确要求写报告、导出文档或发文件时，才传 \'file\'')
+    expect(prompt).toContain('brain_decide(kind="deliver_artifact", ticket_id=...)')
+    expect(prompt).toContain('零 Worker 的一次性文件审批外发')
+    expect(prompt).toContain('仅限主人私聊')
+    expect(prompt).toContain('不要重复派单重做')
+
+    // 前序报告按需查阅
+    expect(prompt).toContain('read_ticket_report({ ticket_id, offset?, max_chars? })')
+    expect(prompt).toContain('同受众已封存报告正文')
+    expect(prompt).toContain('单次有界 ≤4,000 字')
+    expect(prompt).toContain('避免重复派单')
+    expect(prompt).toContain('群聊不可读取私聊工单')
+
+    // 长期记忆工具与工作区分工
+    for (const tool of ['memory_search', 'memory_read', 'memory_remember', 'memory_forget']) {
+      expect(prompt).toContain(tool)
+    }
+    expect(prompt).toContain('记一下 XX / 忘掉 XX / 查一下我之前说过的 XX')
+    expect(prompt).toContain('直接闭环')
+    expect(prompt).toContain('不要派 Worker 写本地 .md')
+    expect(prompt).toContain('仅当用户明确要求创建或编辑文档、项目档案时才落工作区')
+    expect(prompt).toContain('辅助工具（记忆工具与 read_ticket_report）须在 brain_decide 之前调用')
+    expect(prompt).toContain('memory_forget 必须先经 memory_search / memory_read 锁定精确 URI')
+    expect(prompt).toContain('禁止批量清空、目录删除或通配删除')
+    expect(prompt).toContain('群聊仅可只读检索本群域')
+    expect(prompt).toContain('禁止写删与跨受众泄露')
+    expect(prompt).toContain('单轮辅助工具总上限 ≤6 次')
+    expect(prompt).toContain('memory_forget ≤3 次')
+
+    // 普通消息轮可先调用辅助工具再收口，Worker 回调轮约束保持不冲突
+    expect(prompt).toContain('普通消息轮可先按需调用已开放的辅助工具，再以 brain_decide 收口')
+    expect(prompt).toContain('Worker 回调轮使用 brain_progress_notify 等')
+  })
+
+  it('covers Dialogue silent long-report delivery and truthful memory deletion reporting', () => {
+    const prompt = DEFAULT_DIALOGUE_PROMPT
+
+    expect(prompt).toContain('长报告被静默封存时')
+    expect(prompt).toContain('先用 1–3 条自然口语短句讲清核心结论')
+    expect(prompt).toContain('完整报告已留档，需要看文件随时说')
+    expect(prompt).toContain('不整篇照读')
+    expect(prompt).toContain('记忆删除（memory_forget）完成后')
+    expect(prompt).toContain('如实告知删除了哪条记录')
+    expect(prompt).toContain('绝不编造或夸大未执行的操作')
+    expect(prompt).toContain('未删除成功时同样如实说明')
+  })
+
   it('pins the shared prompt baseline revision', () => {
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v5')
-    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v5。')
-    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v5。')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v6')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v6。')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v6。')
   })
 
   it('covers the controlled bubble protocol, parallel-first guidance and scene quotas', () => {
