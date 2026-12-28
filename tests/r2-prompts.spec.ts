@@ -136,9 +136,23 @@ describe('R2 role prompt sections', () => {
   })
 
   it('pins the shared prompt baseline revision', () => {
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v6')
-    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v6。')
-    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v6。')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v7')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v7。')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v7。')
+  })
+
+  it('uses natural colloquial wording for task acceptance and status notices', () => {
+    const prompt = DEFAULT_DIALOGUE_PROMPT
+
+    // 语感参考：刚接下轻查询/轻任务的虚构示例
+    expect(prompt).toContain('以下示例均为虚构，仅示意语气与节奏，不照抄')
+    expect(prompt).toContain('刚接下轻查询')
+    expect(prompt).toContain('刚接下轻任务')
+    // 受理与各类状态通知：自然口语、去机器术语、不提前编造
+    expect(prompt).toContain('纯任务受理与各类状态通知（ack / progress / terminal / approval / needs_input）同样用自然日常口语')
+    expect(prompt).toContain('不说“已排队”“任务已受理”“工单”等机器内部术语')
+    expect(prompt).toContain('仅当系统明确提示并发排队时，才轻提一句稍等')
+    expect(prompt).toContain('严禁提前编造结果、耗时、数字、路径或命令')
   })
 
   it('covers the controlled bubble protocol, parallel-first guidance and scene quotas', () => {
