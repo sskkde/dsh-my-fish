@@ -175,11 +175,14 @@ describe('R2 immutable persona snapshots', () => {
     const dialogueIdentity = dialogue.sections.find((section) => section.id === 'identity')?.text ?? ''
     const brainIdentity = brain.sections.find((section) => section.id === 'identity')?.text ?? ''
 
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v7')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v8')
     expect(dialogueIdentity).toBe(DEFAULT_DIALOGUE_PROMPT)
-    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v7。')
-    expect(dialogueIdentity).toContain('send_bubble({ text, pause_ms? })')
+    expect(dialogueIdentity).toContain('提示词基线：r2-prompts-v8。')
+    expect(dialogueIdentity).toContain('send_bubble({ text })')
+    expect(dialogueIdentity).not.toContain('pause_ms')
     expect(dialogueIdentity).toContain('react_emoji({ emoji })')
+    expect(dialogueIdentity).toContain('react_emoji 仅限群聊使用')
+    expect(dialogueIdentity).toContain('私聊不要调用 react_emoji，直接用 send_bubble({ text }) 回复')
     expect(dialogueIdentity).toContain("finish_turn({ mode: 'done' | 'silent' })")
     expect(dialogueIdentity).toContain('普通闲聊私聊一轮 1–4 条短句')
     expect(dialogueIdentity).toContain('群聊更克制，1–2 条')
