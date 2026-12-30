@@ -136,9 +136,9 @@ describe('R2 role prompt sections', () => {
   })
 
   it('pins the shared prompt baseline revision', () => {
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v7')
-    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v7。')
-    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v7。')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v8')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v8。')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v8。')
   })
 
   it('uses natural colloquial wording for task acceptance and status notices', () => {
@@ -158,8 +158,11 @@ describe('R2 role prompt sections', () => {
   it('covers the controlled bubble protocol, parallel-first guidance and scene quotas', () => {
     const prompt = DEFAULT_DIALOGUE_PROMPT
 
-    expect(prompt).toContain('send_bubble({ text, pause_ms? })')
+    expect(prompt).toContain('send_bubble({ text })')
+    expect(prompt).not.toContain('pause_ms')
     expect(prompt).toContain('react_emoji({ emoji })')
+    expect(prompt).toContain('react_emoji 仅限群聊使用')
+    expect(prompt).toContain('私聊不要调用 react_emoji，直接用 send_bubble({ text }) 回复')
     expect(prompt).toContain("finish_turn({ mode: 'done' | 'silent' })")
     expect(prompt).toContain('裸文本不会直接外发')
     expect(prompt).toContain('并行优先')
@@ -173,6 +176,7 @@ describe('R2 role prompt sections', () => {
     expect(prompt).toContain('硬限 1 条完整短句发出且禁止 finish_turn(mode="silent")')
     expect(prompt).toContain('thumbs_up')
     expect(prompt).toContain('可以配合 finish_turn(mode="silent") 只贴表情不回字')
+    expect(prompt).toContain("群聊里确实只想安静贴个表情、不打算回字时才用 finish_turn({ mode: 'silent' })")
     expect(prompt).toContain('不必每轮都用')
   })
 
