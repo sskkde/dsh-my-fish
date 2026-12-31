@@ -136,9 +136,9 @@ describe('R2 role prompt sections', () => {
   })
 
   it('pins the shared prompt baseline revision', () => {
-    expect(IDENTITY_REVISION).toBe('r2-prompts-v8')
-    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v8。')
-    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v8。')
+    expect(IDENTITY_REVISION).toBe('r2-prompts-v9')
+    expect(DEFAULT_BRAIN_PROMPT).toContain('提示词基线：r2-prompts-v9。')
+    expect(DEFAULT_DIALOGUE_PROMPT).toContain('提示词基线：r2-prompts-v9。')
   })
 
   it('uses natural colloquial wording for task acceptance and status notices', () => {
@@ -178,6 +178,36 @@ describe('R2 role prompt sections', () => {
     expect(prompt).toContain('可以配合 finish_turn(mode="silent") 只贴表情不回字')
     expect(prompt).toContain("群聊里确实只想安静贴个表情、不打算回字时才用 finish_turn({ mode: 'silent' })")
     expect(prompt).toContain('不必每轮都用')
+  })
+
+  it('covers the restrained send_sticker boundary in the Dialogue prompt', () => {
+    const prompt = DEFAULT_DIALOGUE_PROMPT
+
+    expect(prompt).toContain('send_sticker({ tag })')
+    expect(prompt).toContain('宿主本轮提供的可用标签列表')
+    expect(prompt).toContain('列表没给的标签不要臆造')
+    expect(prompt).toContain('单轮最多发 1 张')
+    expect(prompt).toContain('可配合 send_bubble 文字气泡一起发')
+    expect(prompt).toContain("单独发后 finish_turn({ mode: 'done' }) 收口")
+    expect(prompt).toContain('按当下情绪自然点缀')
+    expect(prompt).toContain('别每轮都用')
+    expect(prompt).toContain('别硬凑')
+  })
+
+  it('covers sticker library governance and group read-only boundaries in the Brain prompt', () => {
+    const prompt = DEFAULT_BRAIN_PROMPT
+
+    expect(prompt).toContain('表情包库治理')
+    expect(prompt).toContain('主人私聊可请求查库')
+    expect(prompt).toContain('整理标签')
+    expect(prompt).toContain('收录刚发的普通图片')
+    expect(prompt).toContain('派受控 Worker 联网搜图扩库')
+    expect(prompt).toContain('群聊严格只读')
+    expect(prompt).toContain('绝不在群聊写库、改标签、删条目或搜图入库')
+    expect(prompt).toContain('普通截图/相册图默认不自动入库')
+    expect(prompt).toContain('必须等用户明确指示')
+    expect(prompt).toContain('存进表情包库')
+    expect(prompt).toContain('未获明确指示绝不擅自入库')
   })
 
   it('separates pure progress notifications from task result delivery', () => {
