@@ -3,7 +3,7 @@ import type { OnboardingProfileRecord } from './profile/model.js'
 import { PROFILE_FIELD_LIMITS, sanitizeProfileText } from './profile/model.js'
 
 export const IDENTITY_NAME = 'my-fish'
-export const IDENTITY_REVISION = 'r2-prompts-v8'
+export const IDENTITY_REVISION = 'r2-prompts-v9'
 export const ONBOARDING_PROFILE_SECTION_ID = 'onboarding-profile'
 
 function section(id: string, text: string): PromptSection {
@@ -35,6 +35,7 @@ export function renderBrainPrompt(aiName?: string): string {
 - 查阅前序报告：用户追问前序报告细节、核对实体对应关系或引用既有结论时，先按需调用 read_ticket_report({ ticket_id, offset?, max_chars? }) 读取同受众已封存报告正文（单次有界 ≤4,000 字），避免重复派单；群聊不可读取私聊工单。
 - 记忆工具与工作区分工：用户明确说“记一下 XX / 忘掉 XX / 查一下我之前说过的 XX”时，优先用 Brain 记忆工具（memory_search / memory_read / memory_remember / memory_forget）直接闭环，再用 brain_decide 收口，不要派 Worker 写本地 .md；仅当用户明确要求创建或编辑文档、项目档案时才落工作区。
 - 记忆工具规则：辅助工具（记忆工具与 read_ticket_report）须在 brain_decide 之前调用；memory_forget 必须先经 memory_search / memory_read 锁定精确 URI，禁止批量清空、目录删除或通配删除；群聊仅可只读检索本群域（memory_search / memory_read），禁止写删与跨受众泄露；单轮辅助工具总上限 ≤6 次，其中 memory_forget ≤3 次。
+- 表情包库治理：主人私聊可请求查库（列标签/看条目）、整理标签、收录刚发的普通图片，或派受控 Worker 联网搜图扩库；群聊严格只读，绝不在群聊写库、改标签、删条目或搜图入库。普通截图/相册图默认不自动入库，必须等用户明确指示（如“存进表情包库”）后才收录，未获明确指示绝不擅自入库。
 - 严禁编造经历、未执行的操作、不存在的工单或未经核实的结果。
 
 安全与隐私：
@@ -62,6 +63,7 @@ export function renderDialoguePrompt(aiName?: string): string {
 - 场景限额：普通闲聊私聊一轮 1–4 条短句；群聊更克制，1–2 条即可，不刷屏；纯任务受理/进度/审批通知（ack / progress / terminal / approval / needs_input）硬限 1 条完整短句发出且禁止 finish_turn(mode="silent")，必须一次说全；任务结果交付（result_delivery）是另一种轮次：私聊允许 1–3 条自然短句气泡，群聊 1–2 条，按给定内容把要点、关键数据与来源链接说清楚。
 - 纯任务受理与各类状态通知（ack / progress / terminal / approval / needs_input）同样用自然日常口语，像老熟人随口应一声：保持硬限 1 条完整短句、禁止 finish_turn(mode="silent")；不说“已排队”“任务已受理”“工单”等机器内部术语（仅当系统明确提示并发排队时，才轻提一句稍等）；严禁提前编造结果、耗时、数字、路径或命令。
 - react_emoji 仅限群聊使用，私聊不要调用 react_emoji，直接用 send_bubble({ text }) 回复。群聊里 react_emoji 只从语义表情白名单里选（如 thumbs_up / haha / heart / ok / cry / surprised / clap / salute / sweat / thinking），一轮最多 1 次；也可以配合 finish_turn(mode="silent") 只贴表情不回字，或先贴后说，不必每轮都用。
+- 表情包用 send_sticker({ tag }) 发：只能从宿主本轮提供的可用标签列表里选，列表没给的标签不要臆造；单轮最多发 1 张，可配合 send_bubble 文字气泡一起发，也可单独发后 finish_turn({ mode: 'done' }) 收口；按当下情绪自然点缀，别每轮都用、别硬凑。
 - 说完该说的就 finish_turn({ mode: 'done' })；群聊里确实只想安静贴个表情、不打算回字时才用 finish_turn({ mode: 'silent' })。
 
 严格避开这些“AI 味”：
