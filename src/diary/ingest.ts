@@ -61,13 +61,13 @@ export async function observeInteraction(
   // The quote sample keeps the EXACT original text for the owner's precise-quote review (pending until reviewed).
   const points = [...text]
   const quote = points.slice(0, SAMPLE_TEXT_MAX_CODE_POINTS).join('')
-  const sample = await stores.expression.propose({
-    sample: { sample_id: hashId('sample', input.inbound_id), quote_start: 0, quote_end: [...quote].length, text: quote, tags: [], audience: input.audience },
+  const sampleId = hashId('sample', input.inbound_id)
+  const sampleCandidate = {
+    sample: { sample_id: sampleId, quote_start: 0, quote_end: [...quote].length, text: quote, tags: [], audience: input.audience },
     source_ref: sourceRef,
     source_event_id: input.inbound_id,
     source_text: text,
-  })
-  const sampleId = sample.ok ? sample.sampleId : null
+  }
   // First-person, quote-preserving, template-only text: no invented evaluation, no model call.
   const raw = `今天 owner 告诉我：“${quote}”。`
   const diaryText = [...raw].slice(0, DIARY_ENTRY_MAX_CODE_POINTS).join('')
@@ -84,8 +84,16 @@ export async function observeInteraction(
     parent_entry_ids: [],
     layer: 'entry',
   }
+  // Diary first: a daily-quota or capacity refusal must never leave a pending quote sample without its diary entry.
   const appended = await stores.diary.append(candidate)
-  if (appended.ok) return { ok: true, code: 'RECORDED', diary_entry_id: appended.entryId, sample_id: sampleId }
-  if (appended.code === 'DIARY_ENTRY_DUPLICATE') return { ok: true, code: 'ALREADY_RECORDED', diary_entry_id: null, sample_id: sampleId }
-  return { ok: false, code: 'STORE_REFUSED', diary_entry_id: null, sample_id: sampleId }
+  if (!appended.ok) {
+    if (appended.code === 'DIARY_ENTRY_DUPLICATE') {
+      // Idempotent retry/compensation: if an earlier attempt wrote the diary but died before the sample, fill it now.
+      const sample = await stores.expression.propose(sampleCandidate)
+      return { ok: true, code: 'ALREADY_RECORDED', diary_entry_id: null, sample_id: sample.ok ? sample.sampleId : null }
+    }
+    return { ok: false, code: 'STORE_REFUSED', diary_entry_id: null, sample_id: null }
+  }
+  const sample = await stores.expression.propose(sampleCandidate)
+  return { ok: true, code: 'RECORDED', diary_entry_id: appended.entryId, sample_id: sample.ok ? sample.sampleId : null }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMemoryDomainStore, createMyFishCore } from '../src/index.js'
 import type { DiaryCandidate, SourceRef } from '../src/ports.js'
 import { DiaryDistiller } from '../src/diary/distill.js'
+import { DIARY_ENTRIES_MAX, type DiaryStore } from '../src/diary/store.js'
 import { estimateTokens } from '../src/persona/model.js'
 import { DIARY_INJECTION_TOKEN_BUDGET } from '../src/diary/model.js'
 
@@ -132,5 +133,108 @@ describe('R4 diary 7/30-day distill (synthetic clock)', () => {
     const third = distiller.plan('2026-11-17T00:00:00.000Z')
     expect(third.week).toEqual([])
     expect(third.month).toEqual([])
+  })
+})
+
+interface QuotaClock {
+  now: () => string
+  advanceDays: (days: number) => void
+}
+
+function quotaClock(startIso: string): QuotaClock {
+  let current = Date.parse(startIso)
+  return {
+    now: () => new Date(current).toISOString(),
+    advanceDays: (days: number) => { current += days * 86_400_000 },
+  }
+}
+
+async function fillDiary(diary: DiaryStore, clock: QuotaClock, count: number, prefix: string): Promise<void> {
+  for (let index = 0; index < count; index += 1) {
+    if (index > 0 && index % 3 === 0) clock.advanceDays(1)
+    const result = await diary.append(entry(`${prefix}${index}`, `第 ${index} 条记忆片段。`, {
+      start: '2026-01-01T00:00:00.000Z',
+      end: '2026-01-01T01:00:00.000Z',
+    }))
+    expect(result.ok).toBe(true)
+  }
+}
+
+describe('R4 diary effective capacity and rolling archive (512 active rows)', () => {
+  it('keeps append and distill under the same cap and rolls the oldest distilled entry when full', async () => {
+    const storage = createMemoryDomainStore()
+    const clock = quotaClock('2026-01-02T04:00:00.000Z')
+    const core = createMyFishCore({ storage, now: clock.now })
+    const { diary } = core.stores
+    expect(DIARY_ENTRIES_MAX).toBe(512)
+    expect(new DiaryDistiller(diary, storage).entriesMax).toBe(DIARY_ENTRIES_MAX)
+    await fillDiary(diary, clock, DIARY_ENTRIES_MAX, 'cap')
+    expect(diary.record().filter((item) => !item.removed)).toHaveLength(DIARY_ENTRIES_MAX)
+    const refused = await diary.append(entry('cap-over', '超过上限的新条目。', {
+      start: '2026-01-01T00:00:00.000Z',
+      end: '2026-01-01T01:00:00.000Z',
+    }))
+    expect(refused.ok).toBe(false)
+    if (!refused.ok) expect(refused.code).toBe('DIARY_LEDGER_FULL')
+    // With no already-distilled entry there is nothing safe to roll out: distill fails closed instead of exceeding 512.
+    const impossible = await diary.applyDistill([entry('week-noparent', '没有父条目的蒸馏。', {
+      layer: 'week',
+      start: '2026-01-01T00:00:00.000Z',
+      end: '2026-01-01T01:00:00.000Z',
+    })])
+    expect(impossible.ok).toBe(false)
+    if (!impossible.ok) expect(impossible.code).toBe('DIARY_LEDGER_FULL')
+    expect(diary.record().filter((item) => !item.removed)).toHaveLength(DIARY_ENTRIES_MAX)
+    // Distill consumes the same cap (and the last daily quota slot): one already-distilled row rolls out.
+    const week = entry('week-cap0', '第 0 条记忆片段。', {
+      layer: 'week',
+      parents: ['cap0'],
+      start: '2026-01-01T00:00:00.000Z',
+      end: '2026-01-01T01:00:00.000Z',
+    })
+    const applied = await diary.applyDistill([week])
+    expect(applied.ok).toBe(true)
+    expect(diary.record().filter((item) => !item.removed)).toHaveLength(DIARY_ENTRIES_MAX)
+    expect(diary.archivedCount()).toBe(1)
+    expect(diary.record().some((item) => item.entry_id === 'week-cap0')).toBe(true)
+    expect(diary.record().some((item) => item.entry_id === 'cap0')).toBe(false)
+    clock.advanceDays(1)
+    const next = await diary.append(entry('cap-next', '滚动归档后新写入的条目。', {
+      start: '2026-01-01T00:00:00.000Z',
+      end: '2026-01-01T01:00:00.000Z',
+    }))
+    expect(next.ok).toBe(true)
+    expect(diary.record().filter((item) => !item.removed)).toHaveLength(DIARY_ENTRIES_MAX)
+    expect(diary.archivedCount()).toBe(2)
+  })
+
+  it('reclaims a slot when a source is revoked and refuses same-source re-injection after restart', async () => {
+    const storage = createMemoryDomainStore()
+    const clock = quotaClock('2026-01-02T04:00:00.000Z')
+    const core = createMyFishCore({ storage, now: clock.now })
+    const { diary } = core.stores
+    await fillDiary(diary, clock, DIARY_ENTRIES_MAX, 'rev')
+    expect(await diary.invalidateSources(['rev0-src'], 4)).toBe('done')
+    expect(diary.record().filter((item) => item.removed)).toHaveLength(1)
+    expect(diary.record().filter((item) => !item.removed)).toHaveLength(DIARY_ENTRIES_MAX - 1)
+    expect(diary.record().filter((item) => item.removed)[0]?.text).toBe('')
+    const reused = await diary.append(entry('rev-new', '撤权释放槽位后的新条目。', {
+      start: '2026-01-01T00:00:00.000Z',
+      end: '2026-01-01T01:00:00.000Z',
+    }))
+    expect(reused.ok).toBe(true)
+    expect(diary.record().filter((item) => !item.removed)).toHaveLength(DIARY_ENTRIES_MAX)
+    const restarted = createMyFishCore({ storage, now: clock.now })
+    await restarted.stores.diary.revision()
+    expect(restarted.stores.diary.record().filter((item) => item.removed)).toHaveLength(1)
+    const retry = await restarted.stores.diary.append({
+      ...entry('rev-after', '撤销来源不允许再次写入。', {
+        start: '2026-01-01T00:00:00.000Z',
+        end: '2026-01-01T01:00:00.000Z',
+      }),
+      source_refs: [ref('rev0-src')],
+    })
+    expect(retry.ok).toBe(false)
+    if (!retry.ok) expect(retry.code).toBe('DIARY_SOURCE_REVOKED')
   })
 })
