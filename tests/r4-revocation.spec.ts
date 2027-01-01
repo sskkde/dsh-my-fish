@@ -116,4 +116,77 @@ describe('R4 derived invalidation across persona/diary/expression', () => {
     expect(derivedDeletionState(core.stores).diary_removed_entries).toBe(1)
     expect(diary.select({ audience: 'owner_private' })).toEqual([])
   })
+
+  it('drops revoked rows from active arrays, persists compact tombstones and blocks re-injection across restart', async () => {
+    const storage = createMemoryDomainStore()
+    const core = createMyFishCore({ storage, now: () => '2026-11-18T04:00:00.000Z' })
+    const { diary, expression } = core.stores
+    expect((await diary.append({
+      schema_version: 1,
+      candidate_id: 'entry-tomb',
+      base_revision: 'diary-empty-v1',
+      event_start: '2026-11-16T10:00:00.000Z',
+      event_end: '2026-11-16T11:00:00.000Z',
+      text_first_person: '这条记录会被撤权移出活跃数组。',
+      uncertainty: 'qualified',
+      source_refs: [ref('src-tomb')],
+      audience: 'owner_private',
+      parent_entry_ids: [],
+      layer: 'entry',
+    })).ok).toBe(true)
+    expect((await expression.propose({
+      sample: { sample_id: 's-tomb', quote_start: 0, quote_end: 2, text: '原文', tags: [], audience: 'owner_private' },
+      source_ref: ref('src-tomb'),
+      source_event_id: 'evt-tomb',
+      source_text: '原文在这里。',
+    })).ok).toBe(true)
+    const sample = expression.inspect('s-tomb').sample
+    if (sample === null) throw new Error('missing sample')
+    const approved = await expression.approve('s-tomb', {
+      quoteSha256: sample.quote_sha256,
+      reviewRevision: sample.review_revision,
+      audience: 'owner_private',
+      expiresAt: '2026-11-18T05:00:00.000Z',
+    }, { actor: 'owner', audience: 'owner_private', sourceEventRef: 'evt-mgt-tomb', policyEpoch: 1, at: '2026-11-18T04:00:00.000Z' })
+    expect(approved.disposition).toBe('accepted')
+
+    const result = await invalidateDerivedSources(core.stores, { forget_id: 'forget-tomb', source_ids: ['src-tomb'], generation: 6 })
+    expect(result.clean).toBe(true)
+    expect(diary.select({ audience: 'owner_private' })).toEqual([])
+    expect(expression.select({ audience: 'owner_private' })).toEqual([])
+    expect(diary.record().filter((entry) => !entry.removed)).toEqual([])
+    expect(diary.record().filter((entry) => entry.removed)).toHaveLength(1)
+    expect(expression.list().filter((entry) => entry.review !== 'revoked')).toEqual([])
+    expect(expression.inspect('s-tomb').sample?.review).toBe('revoked')
+    expect(derivedDeletionState(core.stores)).toMatchObject({ diary_removed_entries: 1, expression_revoked_samples: 1 })
+
+    const restarted = createMyFishCore({ storage, now: () => '2026-11-18T05:00:00.000Z' })
+    await Promise.all([restarted.stores.diary.revision(), restarted.stores.expression.revision()])
+    expect(restarted.stores.diary.record().filter((entry) => entry.removed)).toHaveLength(1)
+    expect(restarted.stores.expression.inspect('s-tomb').sample?.review).toBe('revoked')
+    expect(derivedDeletionState(restarted.stores)).toMatchObject({ diary_removed_entries: 1, expression_revoked_samples: 1 })
+    const diaryRetry = await restarted.stores.diary.append({
+      schema_version: 1,
+      candidate_id: 'entry-tomb-2',
+      base_revision: 'diary-empty-v1',
+      event_start: '2026-11-16T10:00:00.000Z',
+      event_end: '2026-11-16T11:00:00.000Z',
+      text_first_person: '相同来源不能再写入。',
+      uncertainty: 'qualified',
+      source_refs: [ref('src-tomb')],
+      audience: 'owner_private',
+      parent_entry_ids: [],
+      layer: 'entry',
+    })
+    expect(diaryRetry.ok).toBe(false)
+    if (!diaryRetry.ok) expect(diaryRetry.code).toBe('DIARY_SOURCE_REVOKED')
+    const expressionRetry = await restarted.stores.expression.propose({
+      sample: { sample_id: 's-tomb-2', quote_start: 0, quote_end: 2, text: '原文', tags: [], audience: 'owner_private' },
+      source_ref: ref('src-tomb'),
+      source_event_id: 'evt-tomb-2',
+      source_text: '原文在这里。',
+    })
+    expect(expressionRetry.ok).toBe(false)
+    if (!expressionRetry.ok) expect(expressionRetry.code).toBe('SAMPLE_SOURCE_REVOKED')
+  })
 })

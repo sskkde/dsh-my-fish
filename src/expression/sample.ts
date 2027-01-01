@@ -9,10 +9,37 @@ import { codePoints } from '../persona/model.js'
 export const SAMPLE_TEXT_MAX_CODE_POINTS = 300
 export const SAMPLE_TAGS_MAX = 8
 export const SAMPLE_TAG_MAX_CODE_POINTS = 32
+export const EXPRESSION_SAMPLES_MAX = 200
+
+interface ExpressionSampleTombstone {
+  sample_id: string
+  source_ref: SourceRef
+  quote_start: number
+  quote_end: number
+  quote_sha256: string
+  audience: ContractAudience
+  review_revision: string
+  source_event_id: string
+  created_at: string
+}
 
 interface ExpressionRecord {
   schema_version: 1
+  /** Active samples only: revoked samples live in the compact tombstones below. */
   samples: ExpressionSampleRecord[]
+  /** Minimal immutable revocation indices: they block re-injection and release active capacity. */
+  revoked_sample_ids?: readonly string[]
+  revoked_source_ids?: readonly string[]
+  /** Compact body-free tombstones for revoked samples (trace + deletion state). */
+  revoked_samples?: readonly ExpressionSampleTombstone[]
+}
+
+interface NormalizedExpressionRecord {
+  schema_version: 1
+  samples: ExpressionSampleRecord[]
+  revoked_sample_ids: string[]
+  revoked_source_ids: string[]
+  revoked_samples: ExpressionSampleTombstone[]
 }
 
 export interface ExpressionSampleRecord extends ExpressionSample {
@@ -24,11 +51,98 @@ export interface ExpressionSampleRecord extends ExpressionSample {
 }
 
 const KEY = 'expression-samples'
-const INITIAL: ExpressionRecord = { schema_version: 1, samples: [] }
-const SAMPLES_MAX = 200
+
+function initialExpressionRecord(): NormalizedExpressionRecord {
+  return { schema_version: 1, samples: [], revoked_sample_ids: [], revoked_source_ids: [], revoked_samples: [] }
+}
+
+function uniqueStrings(values: readonly string[]): string[] {
+  return [...new Set(values)]
+}
+
+function tombstoneOf(sample: ExpressionSampleRecord): ExpressionSampleTombstone {
+  return {
+    sample_id: sample.sample_id,
+    source_ref: Object.freeze({ ...sample.source_ref }),
+    quote_start: sample.quote_start,
+    quote_end: sample.quote_end,
+    quote_sha256: sample.quote_sha256,
+    audience: sample.audience,
+    review_revision: sample.review_revision,
+    source_event_id: sample.source_event_id,
+    created_at: sample.created_at,
+  }
+}
+
+/** Revoked tombstones stay inspectable as revoked state but never retain the quote body. */
+function sampleFromTombstone(tombstone: ExpressionSampleTombstone): ExpressionSampleRecord {
+  return {
+    schema_version: 1,
+    sample_id: tombstone.sample_id,
+    source_ref: tombstone.source_ref,
+    quote_start: tombstone.quote_start,
+    quote_end: tombstone.quote_end,
+    quote_sha256: tombstone.quote_sha256,
+    text: '',
+    tags: [],
+    audience: tombstone.audience,
+    review: 'revoked',
+    review_revision: tombstone.review_revision,
+    source_event_id: tombstone.source_event_id,
+    created_at: tombstone.created_at,
+    source_text_code_points: 0,
+  }
+}
+
+/** Splits legacy inline `revoked` rows into tombstones without losing the revocation guarantee. */
+function normalizeExpressionRecord(prev: ExpressionRecord | undefined): NormalizedExpressionRecord {
+  if (prev === undefined) return initialExpressionRecord()
+  const revokedSampleIds = new Set<string>(prev.revoked_sample_ids ?? [])
+  const revokedSourceIds = new Set<string>(prev.revoked_source_ids ?? [])
+  const tombstones = new Map<string, ExpressionSampleTombstone>()
+  for (const tombstone of prev.revoked_samples ?? []) {
+    tombstones.set(tombstone.sample_id, tombstone)
+    revokedSampleIds.add(tombstone.sample_id)
+  }
+  const samples: ExpressionSampleRecord[] = []
+  for (const sample of prev.samples ?? []) {
+    const revoked = sample.review === 'revoked' || revokedSampleIds.has(sample.sample_id)
+    if (!revoked) {
+      samples.push(sample)
+      continue
+    }
+    revokedSampleIds.add(sample.sample_id)
+    // Legacy inline revocations did not keep a source index; promote the source so re-injection stays blocked.
+    revokedSourceIds.add(sample.source_ref.id)
+    if (!tombstones.has(sample.sample_id)) tombstones.set(sample.sample_id, tombstoneOf(sample))
+  }
+  return {
+    schema_version: 1,
+    samples,
+    revoked_sample_ids: [...revokedSampleIds],
+    revoked_source_ids: [...revokedSourceIds],
+    revoked_samples: [...tombstones.values()],
+  }
+}
+
+/** Oldest pending sample by creation time (insertion order breaks ties); approved samples are never evicted. */
+function oldestPendingIndex(samples: readonly ExpressionSampleRecord[]): number {
+  let oldest = -1
+  for (let index = 0; index < samples.length; index += 1) {
+    const sample = samples[index]
+    if (sample === undefined || sample.review !== 'pending') continue
+    if (oldest === -1) {
+      oldest = index
+      continue
+    }
+    const previous = samples[oldest]
+    if (previous === undefined || sample.created_at < previous.created_at) oldest = index
+  }
+  return oldest
+}
 
 export class ExpressionStore implements ExpressionPort {
-  #durable: { value: ExpressionRecord; revision: string } | undefined
+  #durable: { value: NormalizedExpressionRecord; revision: string } | undefined
   readonly #store: DomainStore
   readonly #now: () => string
 
@@ -40,7 +154,7 @@ export class ExpressionStore implements ExpressionPort {
 
   async #hydrate(): Promise<void> {
     const record = await this.#store.read<ExpressionRecord>(KEY)
-    if (this.#durable === undefined && record !== undefined) this.#durable = { value: record.value, revision: record.revision }
+    if (this.#durable === undefined && record !== undefined) this.#durable = { value: normalizeExpressionRecord(record.value), revision: record.revision }
   }
 
   async revision(): Promise<string> {
@@ -91,15 +205,31 @@ export class ExpressionStore implements ExpressionPort {
       source_text_code_points: points.length,
     }
     const result = await this.#store.update<ExpressionRecord>(KEY, this.#durable?.revision, (prev) => {
-      const base = prev ?? INITIAL
-      if (base.samples.length >= SAMPLES_MAX) throw new Error('SAMPLE_LEDGER_FULL')
-      // One source event may contribute at most one sample; the same quote never lands twice.
-      if (base.samples.some((item) => item.source_event_id === record.source_event_id)) throw new Error('SAMPLE_EVENT_DUPLICATE')
-      if (base.samples.some((item) => item.quote_sha256 === record.quote_sha256 && item.source_ref.id === record.source_ref.id)) throw new Error('SAMPLE_QUOTE_DUPLICATE')
-      return { schema_version: 1, samples: [...base.samples, record] }
+      const base = normalizeExpressionRecord(prev)
+      if (base.revoked_source_ids.includes(record.source_ref.id)) throw new Error('SAMPLE_SOURCE_REVOKED')
+      if (base.revoked_sample_ids.includes(record.sample_id)) throw new Error('SAMPLE_REVOKED')
+      // One source event may contribute at most one sample; the same quote never lands twice (active or revoked).
+      if (base.samples.some((item) => item.source_event_id === record.source_event_id)
+        || base.revoked_samples.some((item) => item.source_event_id === record.source_event_id)) throw new Error('SAMPLE_EVENT_DUPLICATE')
+      if (base.samples.some((item) => item.quote_sha256 === record.quote_sha256 && item.source_ref.id === record.source_ref.id)
+        || base.revoked_samples.some((item) => item.quote_sha256 === record.quote_sha256 && item.source_ref.id === record.source_ref.id)) throw new Error('SAMPLE_QUOTE_DUPLICATE')
+      // Effective capacity: evict the oldest PENDING samples only; approved samples are never auto-deleted.
+      let samples = [...base.samples]
+      while (samples.length >= EXPRESSION_SAMPLES_MAX) {
+        const oldestPending = oldestPendingIndex(samples)
+        if (oldestPending === -1) throw new Error('SAMPLE_LEDGER_FULL')
+        samples = samples.filter((_, index) => index !== oldestPending)
+      }
+      return {
+        schema_version: 1,
+        samples: [...samples, record],
+        revoked_sample_ids: base.revoked_sample_ids,
+        revoked_source_ids: base.revoked_source_ids,
+        revoked_samples: base.revoked_samples,
+      }
     }).catch((error: unknown) => (error instanceof Error && error.message.startsWith('SAMPLE') ? { ok: false as const, code: error.message } : Promise.reject(error)))
     if (!result.ok) return { ok: false, code: result.code }
-    this.#durable = { value: result.record.value, revision: result.record.revision }
+    this.#durable = { value: normalizeExpressionRecord(result.record.value), revision: result.record.revision }
     return { ok: true, sampleId: record.sample_id }
   }
 
@@ -115,7 +245,7 @@ export class ExpressionStore implements ExpressionPort {
     }, (sample) => ({ ...sample, review: 'approved' as const, review_revision: nextReviewRevision(sample.review_revision) }))
   }
 
-  /** Owner management command: revoke an approved sample (audience/recipient loss, or owner decision). */
+  /** Owner management command: revoke a pending/approved sample (audience/recipient loss, or owner decision). */
   async revoke(sampleId: string, command: { expectedRevision: string; expiresAt: string }, auth: ManagementAuthContext): Promise<ManagementReceipt> {
     return this.#review(sampleId, auth, (sample) => {
       if (new Date(command.expiresAt).getTime() < new Date(auth.at).getTime()) return 'COMMAND_EXPIRED'
@@ -125,32 +255,65 @@ export class ExpressionStore implements ExpressionPort {
     }, (sample) => ({ ...sample, review: 'revoked' as const, review_revision: nextReviewRevision(sample.review_revision) }))
   }
 
+  #findSample(sampleId: string): ExpressionSampleRecord | undefined {
+    const value = this.#durable?.value
+    if (value === undefined) return undefined
+    const active = value.samples.find((sample) => sample.sample_id === sampleId)
+    if (active !== undefined) return active
+    const tombstone = value.revoked_samples.find((sample) => sample.sample_id === sampleId)
+    return tombstone === undefined ? undefined : sampleFromTombstone(tombstone)
+  }
+
   async #review(sampleId: string, auth: ManagementAuthContext, check: (sample: ExpressionSampleRecord) => string | undefined, apply: (sample: ExpressionSampleRecord) => ExpressionSampleRecord): Promise<ManagementReceipt> {
     await this.#hydrate()
-    const before = this.#durable?.value.samples.find((sample) => sample.sample_id === sampleId)
+    const before = this.#findSample(sampleId)
     const fail = (code: string): ManagementReceipt => receipt(auth, 'rejected', sampleId, before?.review_revision ?? null, null, code)
     if (before === undefined) return fail('SAMPLE_UNKNOWN')
     const problem = check(before)
     if (problem !== undefined) return fail(problem)
     const result = await this.#store.update<ExpressionRecord>(KEY, this.#durable?.revision, (prev) => {
-      const base = prev ?? { schema_version: 1 as const, samples: [] }
+      const base = normalizeExpressionRecord(prev)
       const target = base.samples.find((sample) => sample.sample_id === sampleId)
       if (target === undefined) throw new Error('REVIEW_TARGET_GONE')
       const problem = check(target)
       if (problem !== undefined) throw new Error(`REVIEW_${problem}`)
-      return { schema_version: 1, samples: base.samples.map((sample) => sample.sample_id === sampleId ? apply(sample) : sample) }
+      const next = apply(target)
+      if (next.review === 'revoked') {
+        // A revocation frees an active slot and leaves only a compact tombstone + id index behind.
+        const tombstone = tombstoneOf(next)
+        return {
+          schema_version: 1,
+          samples: base.samples.filter((sample) => sample.sample_id !== sampleId),
+          revoked_sample_ids: uniqueStrings([...base.revoked_sample_ids, sampleId]),
+          revoked_source_ids: base.revoked_source_ids,
+          revoked_samples: [...base.revoked_samples.filter((sample) => sample.sample_id !== sampleId), tombstone],
+        }
+      }
+      return {
+        schema_version: 1,
+        samples: base.samples.map((sample) => sample.sample_id === sampleId ? next : sample),
+        revoked_sample_ids: base.revoked_sample_ids,
+        revoked_source_ids: base.revoked_source_ids,
+        revoked_samples: base.revoked_samples,
+      }
     }).catch((error: unknown) => (error instanceof Error && error.message.startsWith('REVIEW_') ? { ok: false as const, code: error.message.slice('REVIEW_'.length) } : Promise.reject(error)))
     if (!result.ok) return fail(result.code)
-    const after = result.record.value.samples.find((sample) => sample.sample_id === sampleId)
-    this.#durable = { value: result.record.value, revision: result.record.revision }
+    this.#durable = { value: normalizeExpressionRecord(result.record.value), revision: result.record.revision }
+    const after = this.#findSample(sampleId)
     return receipt(auth, 'accepted', sampleId, before.review_revision, after?.review_revision ?? null)
   }
 
   select(view: { audience: ContractAudience }, options?: { max?: number }): readonly ExpressionSample[] {
     const max = options?.max ?? 3
+    const value = this.#durable?.value
+    const revokedSamples = new Set(value?.revoked_sample_ids ?? [])
+    const revokedSources = new Set(value?.revoked_source_ids ?? [])
     // Deterministic selector: approved + audience-matched + not revoked, newest first, stable id tiebreak, ≤ max.
-    return Object.freeze((this.#durable?.value.samples ?? [])
-      .filter((sample) => sample.review === 'approved' && sample.audience === view.audience)
+    return Object.freeze((value?.samples ?? [])
+      .filter((sample) => sample.review === 'approved'
+        && sample.audience === view.audience
+        && !revokedSamples.has(sample.sample_id)
+        && !revokedSources.has(sample.source_ref.id))
       .sort((a, b) => a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.sample_id < b.sample_id ? 1 : -1)
       .slice(0, max)
       .map((sample) => freezeSample(sample)))
@@ -158,9 +321,14 @@ export class ExpressionStore implements ExpressionPort {
 
   /** Owner admin view: every sample with its review state (bounded; the caller paginates). */
   list(): readonly ExpressionSampleRecord[] {
-    return Object.freeze([...(this.#durable?.value.samples ?? [])]
+    const value = this.#durable?.value
+    const all: ExpressionSampleRecord[] = [
+      ...(value?.samples ?? []),
+      ...(value?.revoked_samples ?? []).map(sampleFromTombstone),
+    ]
+    return Object.freeze(all
       .sort((a, b) => a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : a.sample_id < b.sample_id ? 1 : -1)
-      .map((sample) => Object.freeze({ ...sample })))
+      .map((sample) => Object.freeze({ ...sample, tags: Object.freeze([...sample.tags]) })))
   }
 
   inspectPending(): { ok: true; sample: ExpressionSample | null } {
@@ -172,30 +340,44 @@ export class ExpressionStore implements ExpressionPort {
   }
 
   inspect(sampleId: string): { ok: true; sample: ExpressionSample | null } {
-    const sample = (this.#durable?.value.samples ?? []).find((item) => item.sample_id === sampleId)
+    const sample = this.#findSample(sampleId)
     return { ok: true, sample: sample === undefined ? null : freezeSample(sample) }
   }
 
   /** Deletion-state introspection for the restore gate. */
   revokedCount(): number {
-    return (this.#durable?.value.samples ?? []).filter((sample) => sample.review === 'revoked').length
+    return this.#durable?.value.revoked_sample_ids.length ?? 0
   }
 
   async invalidateSources(sourceIds: readonly string[], generation: number): Promise<'done' | 'failed'> {
     await this.#hydrate()
     const result = await this.#store.update<ExpressionRecord>(KEY, this.#durable?.revision, (prev) => {
-      const base = prev ?? INITIAL
-      const revoked = new Set(sourceIds)
+      const base = normalizeExpressionRecord(prev)
+      const revokedSources = new Set(base.revoked_source_ids)
+      for (const id of sourceIds) revokedSources.add(id)
+      const revokedSampleIds = new Set(base.revoked_sample_ids)
+      const tombstones = new Map(base.revoked_samples.map((tombstone) => [tombstone.sample_id, tombstone]))
+      const samples: ExpressionSampleRecord[] = []
+      for (const sample of base.samples) {
+        if (!revokedSources.has(sample.source_ref.id)) {
+          samples.push(sample)
+          continue
+        }
+        const revoked: ExpressionSampleRecord = { ...sample, review: 'revoked', review_revision: nextReviewRevision(sample.review_revision) }
+        revokedSampleIds.add(revoked.sample_id)
+        tombstones.set(revoked.sample_id, tombstoneOf(revoked))
+      }
       return {
         schema_version: 1,
-        samples: base.samples.map((sample) => sample.source_ref.id !== undefined && revoked.has(sample.source_ref.id) && sample.review !== 'revoked'
-          ? { ...sample, review: 'revoked' as const, review_revision: nextReviewRevision(sample.review_revision) }
-          : sample),
+        samples,
+        revoked_sample_ids: [...revokedSampleIds],
+        revoked_source_ids: [...revokedSources],
+        revoked_samples: [...tombstones.values()],
       }
     })
     void generation
     if (!result.ok) return 'failed'
-    this.#durable = { value: result.record.value, revision: result.record.revision }
+    this.#durable = { value: normalizeExpressionRecord(result.record.value), revision: result.record.revision }
     return 'done'
   }
 }
