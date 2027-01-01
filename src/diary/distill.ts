@@ -1,6 +1,6 @@
 import type { DiaryCandidate, DomainStore } from '../ports.js'
 import { dayKeyInTz, estimateTokens } from '../persona/model.js'
-import { DiaryStore } from './store.js'
+import { DiaryStore, DIARY_ENTRIES_MAX } from './store.js'
 import { DIARY_DAILY_LIMIT, DIARY_MONTH_AGE_DAYS, DIARY_WEEK_AGE_DAYS, eventAgeDays } from './model.js'
 
 /**
@@ -14,6 +14,8 @@ export interface DistillPlan {
 }
 
 export class DiaryDistiller {
+  /** Shared with DiaryStore: active-entry budget enforced by `append()` and `applyDistill()` rolling archive. */
+  readonly entriesMax = DIARY_ENTRIES_MAX
   readonly #store: DiaryStore
   readonly #domain: DomainStore
   readonly #timeZone: string
@@ -32,6 +34,8 @@ export class DiaryDistiller {
   }
 
   plan(now: string, options: { baseRevision?: string } = {}): DistillPlan {
+    // The store only exposes active entries here: revoked tombstones are `removed` and rolling-archived entries are
+    // already outside the active array, so the planner never rolls archived or revoked content forward again.
     const entries = this.#store.record().filter((entry) => !entry.removed)
     const week: DiaryCandidate[] = []
     const month: DiaryCandidate[] = []
